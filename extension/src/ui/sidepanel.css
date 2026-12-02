@@ -482,7 +482,42 @@ select {
 .issue-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.sub-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+}
+
+.sub-issue-item {
+  background: var(--surface-2);
+  border-radius: 7px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sub-issue-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sub-issue-title {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.sub-issue-diff {
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .outline-item {

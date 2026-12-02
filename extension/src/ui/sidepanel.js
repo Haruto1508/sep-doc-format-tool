@@ -20,7 +20,8 @@ import {
   collectFixActionsForIssues,
   compileAppsScriptActions,
   buildIssueIgnoreKey,
-  computeIssueSummary
+  computeIssueSummary,
+  groupIssuesByLocation
 } from "../shared/fixer.js";
 
 const state = {
@@ -407,43 +408,115 @@ function renderFilteredIssues() {
     return;
   }
 
-  listEl.innerHTML = filtered
-    .map((iss) => {
-      const isIgnored = state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss));
-      const sevClass = iss.severity === "error" ? "err" : iss.severity === "warning" ? "warn" : "info";
-      const sevText = iss.severity === "error" ? "LỖI" : iss.severity === "warning" ? "CẢNH BÁO" : "GỢI Ý";
+  const groups = groupIssuesByLocation(filtered);
+
+  listEl.innerHTML = groups
+    .map((grp) => {
+      const sevClass = grp.severity === "error" ? "err" : grp.severity === "warning" ? "warn" : "info";
+      const sevText = grp.severity === "error" ? "LỖI" : grp.severity === "warning" ? "CẢNH BÁO" : "GỢI Ý";
       const locTag =
-        iss.paragraphIndex !== null && iss.paragraphIndex !== undefined
-          ? `Đoạn #${iss.paragraphIndex + 1}`
+        grp.paragraphIndex !== null && grp.paragraphIndex !== undefined
+          ? `Đoạn #${grp.paragraphIndex + 1}`
           : "Toàn trang";
 
+      const allIgnored = grp.issues.every((iss) =>
+        state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss))
+      );
+
+      // Single-issue card (compact)
+      if (grp.issues.length === 1) {
+        const iss = grp.issues[0];
+        const isIgnored = state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss));
+        return `
+          <article class="issue-card ${iss.severity}" style="${isIgnored ? "opacity: 0.6;" : ""}" data-group-id="${escapeHtml(grp.groupId)}">
+            <div class="issue-head">
+              <div class="badges">
+                <span class="badge ${sevClass}">${sevText}</span>
+                <span class="badge">${escapeHtml(locTag)}</span>
+                <span class="badge">${escapeHtml(iss.componentId || "general")}</span>
+                ${isIgnored ? `<span class="badge">Đã bỏ qua</span>` : ""}
+              </div>
+            </div>
+            <div class="issue-title">${escapeHtml(iss.title)}</div>
+            <div class="issue-desc">${escapeHtml(iss.description)}</div>
+            <div class="diff-row">
+              <div class="diff-pill diff-curr"><strong>Hiện tại:</strong> ${escapeHtml(iss.currentValue)}</div>
+              <div class="diff-pill diff-exp"><strong>Chuẩn:</strong> ${escapeHtml(iss.expectedValue)}</div>
+            </div>
+            ${iss.snippet ? `<div class="snippet">${escapeHtml(iss.snippet)}</div>` : ""}
+            <div class="issue-actions">
+              ${
+                (iss.locateText || iss.snippet) && state.activeTabInfo?.isGoogleDoc
+                  ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.locateText || iss.snippet)}">🎯 Nhảy tới đoạn</button>`
+                  : ""
+              }
+              <button class="btn-xs btn-toggle-ignore" data-issue-id="${escapeHtml(iss.id)}">${isIgnored ? "↩ Khôi phục" : "🙈 Bỏ qua"}</button>
+              ${
+                iss.fixable && !isIgnored
+                  ? `<button class="btn-xs btn-fix-one" style="background: var(--success); color: #fff; border-color: transparent;" data-issue-id="${escapeHtml(iss.id)}">✨ ${escapeHtml(iss.fixLabel)}</button>`
+                  : ""
+              }
+            </div>
+          </article>`;
+      }
+
+      // Multi-issue grouped card for the same location
+      const activeGroupFixables = grp.issues.filter(
+        (iss) => iss.fixable && !state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss))
+      );
+      const groupIssueIds = grp.issues.map((i) => i.id).join(",");
+
       return `
-        <article class="issue-card ${iss.severity}" style="${isIgnored ? "opacity: 0.6;" : ""}" data-issue-id="${escapeHtml(iss.id)}">
+        <article class="issue-card ${grp.severity}" style="${allIgnored ? "opacity: 0.6;" : ""}" data-group-id="${escapeHtml(grp.groupId)}">
           <div class="issue-head">
             <div class="badges">
               <span class="badge ${sevClass}">${sevText}</span>
               <span class="badge">${escapeHtml(locTag)}</span>
-              <span class="badge">${escapeHtml(iss.componentId || "general")}</span>
-              ${isIgnored ? `<span class="badge">Đã bỏ qua</span>` : ""}
+              <span class="badge">${escapeHtml(grp.componentId)}</span>
+              <span class="badge ${sevClass}">${grp.issues.length} lỗi cùng vị trí</span>
             </div>
           </div>
-          <div class="issue-title">${escapeHtml(iss.title)}</div>
-          <div class="issue-desc">${escapeHtml(iss.description)}</div>
-          <div class="diff-row">
-            <div class="diff-pill diff-curr"><strong>Hiện tại:</strong> ${escapeHtml(iss.currentValue)}</div>
-            <div class="diff-pill diff-exp"><strong>Chuẩn:</strong> ${escapeHtml(iss.expectedValue)}</div>
+          ${grp.snippet ? `<div class="snippet">${escapeHtml(grp.snippet)}</div>` : ""}
+          <div class="sub-issues">
+            ${grp.issues
+              .map((iss) => {
+                const isIgnored = state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss));
+                const sCls = iss.severity === "error" ? "err" : iss.severity === "warning" ? "warn" : "info";
+                return `
+                  <div class="sub-issue-item" style="${isIgnored ? "opacity: 0.55;" : ""}">
+                    <div class="sub-issue-top">
+                      <div class="sub-issue-title">
+                        <span class="badge ${sCls}" style="margin-right:4px;">${iss.severity === "error" ? "Lỗi" : iss.severity === "warning" ? "Cảnh báo" : "Gợi ý"}</span>
+                        ${escapeHtml(iss.title)}
+                      </div>
+                      <div class="btn-group-xs">
+                        <button class="btn-xs btn-toggle-ignore" title="${isIgnored ? "Khôi phục" : "Bỏ qua lỗi này"}" data-issue-id="${escapeHtml(iss.id)}">${isIgnored ? "↩" : "🙈"}</button>
+                        ${
+                          iss.fixable && !isIgnored
+                            ? `<button class="btn-xs btn-fix-one" style="background: var(--success); color: #fff; border-color: transparent;" data-issue-id="${escapeHtml(iss.id)}">✨ Sửa</button>`
+                            : ""
+                        }
+                      </div>
+                    </div>
+                    <div class="sub-issue-diff">
+                      <span style="color: var(--err);">${escapeHtml(iss.currentValue)}</span>
+                      →
+                      <span style="color: var(--success);">${escapeHtml(iss.expectedValue)}</span>
+                    </div>
+                  </div>`;
+              })
+              .join("")}
           </div>
-          ${iss.snippet ? `<div class="snippet">${escapeHtml(iss.snippet)}</div>` : ""}
           <div class="issue-actions">
             ${
-              (iss.locateText || iss.snippet) && state.activeTabInfo?.isGoogleDoc
-                ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.locateText || iss.snippet)}">🎯 Nhảy tới đoạn</button>`
+              (grp.locateText || grp.snippet) && state.activeTabInfo?.isGoogleDoc
+                ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(grp.locateText || grp.snippet)}">🎯 Nhảy tới đoạn</button>`
                 : ""
             }
-            <button class="btn-xs btn-toggle-ignore" data-issue-id="${escapeHtml(iss.id)}">${isIgnored ? "↩ Khôi phục" : "🙈 Bỏ qua"}</button>
+            <button class="btn-xs btn-ignore-group" data-issue-ids="${escapeHtml(groupIssueIds)}">${allIgnored ? "↩ Khôi phục nhóm" : "🙈 Bỏ qua tất cả"}</button>
             ${
-              iss.fixable && !isIgnored
-                ? `<button class="btn-xs btn-fix-one" style="background: var(--success); color: #fff; border-color: transparent;" data-issue-id="${escapeHtml(iss.id)}">✨ ${escapeHtml(iss.fixLabel)}</button>`
+              activeGroupFixables.length > 0
+                ? `<button class="btn-xs btn-fix-group" style="background: var(--success); color: #fff; border-color: transparent;" data-issue-ids="${escapeHtml(activeGroupFixables.map((i) => i.id).join(","))}">✨ Sửa hết (${activeGroupFixables.length})</button>`
                 : ""
             }
           </div>
@@ -829,6 +902,30 @@ function wireEvents() {
       } catch (err) {
         showBanner(err.message, "err");
       }
+      return;
+    }
+
+    const ignoreGroupBtn = e.target.closest(".btn-ignore-group");
+    if (ignoreGroupBtn) {
+      const ids = new Set((ignoreGroupBtn.dataset.issueIds || "").split(",").filter(Boolean));
+      const groupIssues = (state.auditResult?.issues || []).filter((i) => ids.has(i.id));
+      const docKey = getCurrentDocKey();
+      const allIgnored = groupIssues.every((i) => state.ignoredKeys.has(buildIssueIgnoreKey(docKey, i)));
+      for (const i of groupIssues) {
+        const key = buildIssueIgnoreKey(docKey, i);
+        if (allIgnored) state.ignoredKeys.delete(key);
+        else state.ignoredKeys.add(key);
+      }
+      await saveIgnoredKeys();
+      renderAuditResult(state.auditResult);
+      return;
+    }
+
+    const fixGroupBtn = e.target.closest(".btn-fix-group");
+    if (fixGroupBtn) {
+      const ids = new Set((fixGroupBtn.dataset.issueIds || "").split(",").filter(Boolean));
+      const groupIssues = (state.auditResult?.issues || []).filter((i) => ids.has(i.id));
+      if (groupIssues.length > 0) await applyFixes(groupIssues);
       return;
     }
 

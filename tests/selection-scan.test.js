@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { auditDocument, auditRawTextSelection } from "../extension/src/shared/checker.js";
-import { buildIssueIgnoreKey, computeIssueSummary } from "../extension/src/shared/fixer.js";
+import { buildIssueIgnoreKey, computeIssueSummary, groupIssuesByLocation } from "../extension/src/shared/fixer.js";
 import { RULE_CATEGORIES } from "../extension/src/shared/rules.js";
 
 test("Selection scope ('quét khối check theo nội dung chỉ định') only audits selected paragraphs while keeping chapter context", () => {
@@ -123,4 +123,20 @@ test("Ignore key stays stable across paragraph index shifts and updates summary 
   assert.equal(fullSummary.summary.total, 1);
   assert.equal(afterIgnore.summary.total, 0);
   assert.equal(afterIgnore.score, 100);
+});
+
+test("groupIssuesByLocation merges multiple issues on the same paragraph into one card group", () => {
+  const issues = [
+    { id: "1", paragraphIndex: 3, componentId: "body_text", severity: "warning", fixable: true, snippet: "Hello" },
+    { id: "2", paragraphIndex: 3, componentId: "body_text", severity: "error", fixable: true, snippet: "Hello" },
+    { id: "3", paragraphIndex: 7, componentId: "heading_1", severity: "info", fixable: false, snippet: "1. Intro" }
+  ];
+  const groups = groupIssuesByLocation(issues);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].paragraphIndex, 3);
+  assert.equal(groups[0].issues.length, 2);
+  assert.equal(groups[0].severity, "error");
+  assert.equal(groups[0].fixableCount, 2);
+  assert.equal(groups[1].paragraphIndex, 7);
+  assert.equal(groups[1].issues.length, 1);
 });

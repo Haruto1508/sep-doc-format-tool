@@ -68,3 +68,44 @@ export function computeIssueSummary(issues, checkedParagraphCount = 10) {
     }
   };
 }
+
+const SEVERITY_RANK = { error: 3, warning: 2, info: 1 };
+
+/**
+ * Groups multiple issues at the same paragraph/location into a single card group.
+ */
+export function groupIssuesByLocation(issues) {
+  const groups = [];
+  const byKey = new Map();
+
+  for (const iss of issues) {
+    const hasPara = iss.paragraphIndex !== null && iss.paragraphIndex !== undefined;
+    const key = hasPara ? `para:${iss.paragraphIndex}` : `doc:${iss.componentId || iss.id}`;
+
+    let grp = byKey.get(key);
+    if (!grp) {
+      grp = {
+        groupId: key.replace(":", "_"),
+        paragraphIndex: hasPara ? iss.paragraphIndex : null,
+        componentId: iss.componentId || "general",
+        severity: iss.severity || "info",
+        snippet: iss.snippet || "",
+        locateText: iss.locateText || "",
+        issues: [],
+        fixableCount: 0
+      };
+      byKey.set(key, grp);
+      groups.push(grp);
+    }
+
+    grp.issues.push(iss);
+    if (iss.fixable) grp.fixableCount++;
+    if ((SEVERITY_RANK[iss.severity] || 0) > (SEVERITY_RANK[grp.severity] || 0)) {
+      grp.severity = iss.severity;
+    }
+    if (!grp.snippet && iss.snippet) grp.snippet = iss.snippet;
+    if (!grp.locateText && iss.locateText) grp.locateText = iss.locateText;
+  }
+
+  return groups;
+}
