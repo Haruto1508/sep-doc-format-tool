@@ -165,7 +165,8 @@ function parsePPr(pPrNode) {
   }
   out.keepNext = Boolean(findChild(pPrNode, "w:keepNext"));
   out.keepLines = Boolean(findChild(pPrNode, "w:keepLines"));
-  out.pageBreakBefore = Boolean(findChild(pPrNode, "w:pageBreakBefore"));
+  const pbb = findChild(pPrNode, "w:pageBreakBefore");
+  out.pageBreakBefore = pbb ? readBoolVal(pbb) : false;
   const widow = findChild(pPrNode, "w:widowControl");
   if (widow) out.widowControl = readBoolVal(widow);
 
@@ -260,11 +261,13 @@ function extractParagraphTextFromRuns(pNode) {
   let hasImage = false;
   let hasEquation = false;
   let hasManualBreak = false;
-  let hasPageBreak = false;
+  let hasLeadingPageBreak = false;
+  let hasTrailingPageBreak = false;
+  let seenContentBeforeBreak = false;
   let hasHyperlink = false;
 
   if (findDescendants(pNode, "w:lastRenderedPageBreak").length > 0) {
-    hasPageBreak = true;
+    hasLeadingPageBreak = true;
   }
 
   function walkRun(rNode, inHyperlink = false) {
@@ -278,6 +281,7 @@ function extractParagraphTextFromRuns(pNode) {
           .filter((c) => c.type === "text")
           .map((c) => c.text)
           .join("");
+        if (t.length > 0) seenContentBeforeBreak = true;
         text += t;
         textNodes.push(child);
       } else if (child.name === "w:tab") {
@@ -285,12 +289,14 @@ function extractParagraphTextFromRuns(pNode) {
       } else if (child.name === "w:br") {
         const brType = child.attrs?.["w:type"];
         if (brType === "page") {
-          hasPageBreak = true;
+          if (seenContentBeforeBreak) hasTrailingPageBreak = true;
+          else hasLeadingPageBreak = true;
         } else if (!brType || brType === "textWrapping") {
           hasManualBreak = true;
           text += "\n";
         }
       } else if (child.name === "w:drawing" || child.name === "w:pict" || child.name === "w:object") {
+        seenContentBeforeBreak = true;
         hasImage = true;
       }
     }
@@ -336,7 +342,16 @@ function extractParagraphTextFromRuns(pNode) {
   }
 
   const fullText = runs.map((r) => r.text).join("");
-  return { runs, fullText, hasImage, hasEquation, hasManualBreak, hasPageBreak, hasHyperlink };
+  return {
+    runs,
+    fullText,
+    hasImage,
+    hasEquation,
+    hasManualBreak,
+    hasLeadingPageBreak,
+    hasTrailingPageBreak,
+    hasHyperlink
+  };
 }
 
 function mapStyleIdToNamed(styleId, styleName = "") {
@@ -420,7 +435,8 @@ function buildParagraphModel(pNode, index, context, extra = {}) {
     hasImage: extracted.hasImage,
     hasEquation: extracted.hasEquation,
     hasManualBreak: extracted.hasManualBreak,
-    hasPageBreak: extracted.hasPageBreak,
+    hasLeadingPageBreak: extracted.hasLeadingPageBreak,
+    hasTrailingPageBreak: extracted.hasTrailingPageBreak,
     hasSectionBreak: Boolean(findChild(pPrNode, "w:sectPr")),
     hasHyperlink: extracted.hasHyperlink,
     pageNumber: extra.pageNumber ?? 1,
@@ -494,12 +510,13 @@ export async function parseDocx(buffer, meta = {}) {
       if (child.type !== "element") continue;
       if (child.name === "w:p") {
         const pPr = parsePPr(findChild(child, "w:pPr"));
-        if (pPr.pageBreakBefore && pIndex > 0) {
-          currentPage++;
-        }
         const model = buildParagraphModel(child, pIndex++, ctx, { inToc, pageNumber: currentPage });
+        if ((pPr.pageBreakBefore || model.hasLeadingPageBreak) && model.index > 0) {
+          currentPage++;
+          model.pageNumber = currentPage;
+        }
         paragraphs.push(model);
-        if (model.hasPageBreak || model.hasSectionBreak) {
+        if (model.hasTrailingPageBreak || model.hasSectionBreak) {
           currentPage++;
         }
       } else if (child.name === "w:tbl") {
@@ -523,7 +540,8 @@ export async function parseDocx(buffer, meta = {}) {
                     tableRowIndex: rIdx,
                     tableColIndex: cIdx,
                     isTableHeader: isHeaderRow,
-                    inToc
+                    inToc,
+                    pageNumber: currentPage
                   })
                 );
               }

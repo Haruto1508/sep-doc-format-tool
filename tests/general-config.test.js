@@ -49,9 +49,25 @@ test("skipFirstPage ignores cover page errors while still auditing page 2+", () 
   const withFirstPage = auditDocument(doc, { scope: "full", skipFirstPage: false });
   assert.ok(withFirstPage.issues.some((i) => i.paragraphIndex === 0));
 
-  const withoutFirstPage = auditDocument(doc, { scope: "full", skipFirstPage: true });
+  const withoutFirstPage = auditDocument(doc, { scope: "full", skipFirstPagesCount: 1 });
   assert.ok(withoutFirstPage.issues.every((i) => i.paragraphIndex !== 0));
   assert.ok(withoutFirstPage.issues.some((i) => i.paragraphIndex === 1 && i.category === RULE_CATEGORIES.FONT_FAMILY));
+
+  // Fallback when cover page has no explicit page break before Chapter 1
+  const noBreakDoc = {
+    sourceType: "docx",
+    title: "No Break Cover Test",
+    paragraphs: [
+      { ...doc.paragraphs[0], pageNumber: 1 },
+      { ...doc.paragraphs[1], pageNumber: 1 }
+    ],
+    tables: [],
+    layout: null,
+    settings: {}
+  };
+  const skippedNoBreak = auditDocument(noBreakDoc, { scope: "full", skipFirstPagesCount: 1 });
+  assert.ok(skippedNoBreak.issues.every((i) => i.paragraphIndex !== 0));
+  assert.ok(skippedNoBreak.issues.some((i) => i.paragraphIndex === 1));
 });
 
 test("Sequential figureNumberMode enforces strictly increasing figure numbers top-to-bottom & image formatting", () => {

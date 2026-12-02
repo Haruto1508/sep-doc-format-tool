@@ -62,9 +62,10 @@
           </div>
 
           <div class="row-between" style="margin-bottom: 8px;">
-            <label class="checkbox-inline" title="Bỏ qua trang bìa / trang đầu tiên khi quét toàn tài liệu">
-              <input id="skipFirstPageCheck" type="checkbox" />
-              <span>Bỏ quét trang đầu (Trang bìa)</span>
+            <label class="checkbox-inline" for="skipFirstPagesInput" title="Nhập số trang đầu (trang bìa, mục lục...) muốn bỏ qua khi quét toàn tài liệu">
+              <span>Bỏ qua</span>
+              <input id="skipFirstPagesInput" type="number" min="0" max="50" value="0" style="width: 56px; padding: 3px 6px; text-align: center;" />
+              <span>trang đầu (0 = không bỏ qua)</span>
             </label>
           </div>
 

@@ -148,7 +148,13 @@ export function auditDocument(docModel, options = {}) {
   const scope = options.scope || "full";
   const customRules = options.customRules || null;
   const general = getGeneralConfig(customRules);
-  const skipFirstPage = options.skipFirstPage ?? general.skipFirstPage;
+  const rawSkipCount =
+    options.skipFirstPagesCount !== undefined
+      ? Number(options.skipFirstPagesCount)
+      : options.skipFirstPage
+      ? 1
+      : Number(general.skipFirstPagesCount || 0);
+  const skipFirstPagesCount = Math.max(0, Number.isFinite(rawSkipCount) ? rawSkipCount : 0);
   const checkSpacing = options.checkSpacing !== false;
   const checkIndents = options.checkIndents !== false;
 
@@ -167,17 +173,21 @@ export function auditDocument(docModel, options = {}) {
     }
   }
 
-  // Determine first-page paragraphs when skipFirstPage is enabled
-  const hasMultiPageBreaks = classified.some((p) => (p.pageNumber || 1) >= 2);
-  let firstBodyBoundaryIdx = classified.findIndex((p) =>
+  // Determine skipped front/cover pages when skipFirstPagesCount > 0
+  const maxPageNumber = classified.reduce((mx, p) => Math.max(mx, p.pageNumber || 1), 1);
+  const firstBodyBoundaryIdx = classified.findIndex((p) =>
     ["chapter_title", "toc_title", "abstract_title", "appendix_title", "heading_1"].includes(p.componentId)
   );
-  if (firstBodyBoundaryIdx === -1) firstBodyBoundaryIdx = classified.length;
 
   const isOnSkippedFirstPage = (p) => {
-    if (!skipFirstPage || scope !== "full") return false;
-    if (hasMultiPageBreaks) return (p.pageNumber || 1) === 1;
-    return p.index < firstBodyBoundaryIdx;
+    if (skipFirstPagesCount <= 0 || scope !== "full") return false;
+    if (maxPageNumber > skipFirstPagesCount) {
+      return (p.pageNumber || 1) <= skipFirstPagesCount;
+    }
+    if (firstBodyBoundaryIdx > 0) {
+      return p.index < firstBodyBoundaryIdx;
+    }
+    return false;
   };
 
   const inScope = (pIndex, pObj = null) => {

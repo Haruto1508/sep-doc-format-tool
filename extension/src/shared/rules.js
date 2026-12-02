@@ -221,7 +221,7 @@ const SPACING_ALIAS = {
 };
 
 export const DEFAULT_GENERAL_CONFIG = {
-  skipFirstPage: false,
+  skipFirstPagesCount: 0,
   defaultFont: "Times New Roman",
   defaultBodySizePt: 13,
   defaultColor: "#000000",

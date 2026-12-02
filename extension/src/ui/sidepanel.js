@@ -124,7 +124,7 @@ async function loadSavedState() {
 
 function syncGeneralConfigToUI() {
   const g = getGeneralConfig(state.customRules);
-  $("skipFirstPageCheck").checked = Boolean(g.skipFirstPage);
+  $("skipFirstPagesInput").value = Number(g.skipFirstPagesCount || 0);
   $("cfgDefaultFont").value = g.defaultFont;
   $("cfgBodySize").value = g.defaultBodySizePt;
   $("cfgDefaultColorPicker").value = g.defaultColor;
@@ -150,7 +150,7 @@ function syncGeneralConfigToUI() {
 
 function readGeneralConfigFromUI() {
   return {
-    skipFirstPage: $("skipFirstPageCheck").checked,
+    skipFirstPagesCount: Math.max(0, Number($("skipFirstPagesInput").value) || 0),
     defaultFont: $("cfgDefaultFont").value.trim() || DEFAULT_GENERAL_CONFIG.defaultFont,
     defaultBodySizePt: Number($("cfgBodySize").value) || DEFAULT_GENERAL_CONFIG.defaultBodySizePt,
     defaultColor: ($("cfgDefaultColorHex").value.trim() || "#000000").toUpperCase(),
@@ -295,7 +295,7 @@ async function runAudit(customScope = null) {
     } else {
       result = auditDocument(docModel, {
         scope: "full",
-        skipFirstPage: $("skipFirstPageCheck").checked,
+        skipFirstPagesCount: Math.max(0, Number($("skipFirstPagesInput").value) || 0),
         customRules: state.customRules
       });
     }
@@ -963,7 +963,8 @@ function wireEvents() {
   });
 
   // Rules tabs & General Config
-  $("skipFirstPageCheck").addEventListener("change", saveGeneralConfig);
+  $("skipFirstPagesInput").addEventListener("change", saveGeneralConfig);
+  $("skipFirstPagesInput").addEventListener("input", saveGeneralConfig);
   $("cfgDefaultColorPicker").addEventListener("input", (e) => {
     $("cfgDefaultColorHex").value = e.target.value.toUpperCase();
   });

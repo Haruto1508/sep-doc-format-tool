@@ -240,7 +240,8 @@ export function parseGoogleDocJson(docJson) {
                     tableRowIndex: rIdx,
                     tableColIndex: cIdx,
                     isTableHeader: isHeaderRow,
-                    inToc
+                    inToc,
+                    pageNumber: currentPage
                   })
                 );
               }
