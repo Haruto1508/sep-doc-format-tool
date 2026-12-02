@@ -26,6 +26,7 @@ import {
 
 const state = {
   scope: "full", // full | selection | docx
+  lastScanOptions: null,
   activeTabInfo: null,
   docModel: null,
   auditResult: null,
@@ -251,13 +252,16 @@ async function loadDocumentModel() {
 async function runAudit(customScope = null) {
   hideBanner();
   const btn = $("btnRunAudit");
+  const rescanBtn = $("btnRescan");
   btn.disabled = true;
+  if (rescanBtn) rescanBtn.disabled = true;
   btn.textContent = "Đang quét...";
 
   try {
     const stored = await chrome.storage.local.get(["docformatCustomRules"]);
     state.customRules = stored.docformatCustomRules || null;
 
+    state.lastScanOptions = customScope;
     const effectiveScope = customScope?.scope || state.scope;
     const docModel = await loadDocumentModel();
     state.docModel = docModel;
@@ -303,6 +307,7 @@ async function runAudit(customScope = null) {
     showBanner(err.message || String(err), "err");
   } finally {
     btn.disabled = false;
+    if (rescanBtn) rescanBtn.disabled = false;
     btn.textContent = "Quét định dạng ngay";
   }
 }
@@ -850,6 +855,7 @@ function wireEvents() {
   });
 
   $("btnRunAudit").addEventListener("click", () => runAudit());
+  $("btnRescan").addEventListener("click", () => runAudit(state.lastScanOptions));
   $("btnFixAll").addEventListener("click", () => {
     const fixable = getActiveIssues().filter((i) => i.fixable);
     applyFixes(fixable);
