@@ -45,12 +45,33 @@ async function getActiveDocTab() {
   };
 }
 
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
+  }
+  return btoa(parts.join(""));
+}
+
+function sendTabMessageSafe(tabId, message) {
+  return new Promise((resolve, reject) => {
+    chrome.tabs.sendMessage(tabId, message, (resp) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+      resolve(resp);
+    });
+  });
+}
+
 async function ensureContentScript(tabId) {
   try {
-    const res = await chrome.tabs.sendMessage(tabId, { type: "PING_BRIDGE" });
+    const res = await sendTabMessageSafe(tabId, { type: "PING_BRIDGE" });
     if (res?.ok) return true;
   } catch {
-    // Inject dynamically if tab was already open before extension install
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ["src/content/gdocs-bridge.js"]
@@ -59,16 +80,22 @@ async function ensureContentScript(tabId) {
   return true;
 }
 
-async function fetchGDocsDocxViaTab(tabId, docId) {
-  await ensureContentScript(tabId);
-  const response = await chrome.tabs.sendMessage(tabId, {
-    type: "FETCH_DOCX_SAME_ORIGIN",
-    docId
-  });
-  if (!response?.ok) {
-    throw new Error(response?.error || "Không thể tải dữ liệu Google Docs (kiểm tra quyền truy cập).");
+async function fetchGDocsDocxViaServiceWorker(docId) {
+  const url = `https://docs.google.com/document/d/${encodeURIComponent(docId)}/export?format=docx`;
+  const resp = await fetch(url, { credentials: "include" });
+  if (!resp.ok) {
+    throw new Error(
+      `Không xuất được DOCX từ Google Docs (HTTP ${resp.status}). Hãy đảm bảo bạn đã đăng nhập Google và có quyền xem tài liệu.`
+    );
   }
-  return response;
+  const contentType = resp.headers.get("content-type") || "";
+  if (contentType.includes("text/html")) {
+    throw new Error(
+      "Google Docs trả về trang đăng nhập/HTML thay vì DOCX. Hãy kiểm tra bạn đã đăng nhập đúng tài khoản Google có quyền xem tài liệu này chưa."
+    );
+  }
+  const buf = await resp.arrayBuffer();
+  return { base64: arrayBufferToBase64(buf) };
 }
 
 async function authenticateWithGoogleOAuth(clientId) {
@@ -119,7 +146,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         if (!info?.isGoogleDoc) {
           throw new Error("Tab hiện tại không phải tài liệu Google Docs (docs.google.com/document/d/...).");
         }
-        const res = await fetchGDocsDocxViaTab(info.tabId, info.docId);
+        const res = await fetchGDocsDocxViaServiceWorker(info.docId);
         sendResponse({ ok: true, docId: info.docId, title: info.title, base64: res.base64 });
         break;
       }
@@ -130,7 +157,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           throw new Error("Hãy mở tab Google Docs trước khi quét khối.");
         }
         await ensureContentScript(info.tabId);
-        const sel = await chrome.tabs.sendMessage(info.tabId, { type: "CAPTURE_SELECTION" });
+        const sel = await sendTabMessageSafe(info.tabId, { type: "CAPTURE_SELECTION" });
         sendResponse({ ok: true, text: sel?.text || "" });
         break;
       }
@@ -141,7 +168,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           throw new Error("Không tìm thấy tab Google Docs đang mở.");
         }
         await ensureContentScript(info.tabId);
-        await chrome.tabs.sendMessage(info.tabId, {
+        await sendTabMessageSafe(info.tabId, {
           type: "LOCATE_SNIPPET",
           snippet: message.snippet
         });

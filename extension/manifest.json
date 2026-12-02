@@ -38,6 +38,7 @@
   ],
   "host_permissions": [
     "https://docs.google.com/*",
+    "https://*.googleusercontent.com/*",
     "https://docs.googleapis.com/*",
     "https://script.google.com/*",
     "https://script.googleusercontent.com/*",
