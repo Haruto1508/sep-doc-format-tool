@@ -80,18 +80,6 @@
         return;
       }
 
-      if (msg.type === "FETCH_DOCX_SAME_ORIGIN") {
-        const url = `https://docs.google.com/document/d/${encodeURIComponent(msg.docId)}/export?format=docx`;
-        const resp = await fetch(url, { credentials: "include" });
-        if (!resp.ok) {
-          throw new Error(`Không xuất được DOCX từ Google Docs (HTTP ${resp.status}). Hãy đảm bảo bạn đã đăng nhập và có quyền xem tài liệu.`);
-        }
-        const buf = await resp.arrayBuffer();
-        const base64 = arrayBufferToBase64(buf);
-        sendResponse({ ok: true, base64 });
-        return;
-      }
-
       if (msg.type === "CAPTURE_SELECTION") {
         const text = await captureSelectionText();
         sendResponse({ ok: true, text });
