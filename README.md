@@ -47,6 +47,43 @@ Công cụ mở rộng trình duyệt (Manifest V3) chạy trên **Google Chrome
 
 ---
 
+## Hướng dẫn sử dụng (HDSD)
+
+### 1. Mở công cụ bên cạnh Google Docs
+1. Mở tài liệu Google Docs cần kiểm tra (hoặc bất kỳ tab nào nếu bạn muốn nạp tệp `.docx`).
+2. Bấm vào icon **DocFormat Checker** trên thanh công cụ trình duyệt để mở **Side Panel** (hoặc nhấn `↻` ở góc trên phải của panel nếu vừa chuyển tab).
+
+### 2. Chọn phạm vi quét (Tab **Lỗi & Sửa**)
+- **Toàn tài liệu**: Tự động đọc toàn bộ Google Docs đang mở.
+  - Có thể tích **Bỏ quét trang đầu (Trang bìa)** nếu trang 1 là trang bìa có font/size/căn lề riêng.
+- **Quét khối chỉ định**:
+  - Bôi đen đoạn văn bản trên Google Docs rồi bấm **Lấy vùng chọn Docs** (hoặc `Ctrl+C` → **Dán Clipboard**, hoặc gõ/dán trực tiếp vào ô văn bản).
+  - Bấm **Quét định dạng ngay** — tool sẽ đối chiếu đoạn đó với toàn bộ tài liệu để kiểm tra đầy đủ font, size, cấp heading, số thứ tự Figure/Table theo chương.
+- **Tệp DOCX**: Chọn hoặc kéo thả file `.docx` từ máy để kiểm tra và sửa offline.
+
+### 3. Xem lỗi, nhảy tới đoạn lỗi, bỏ qua & sửa lỗi
+- Các lỗi nằm **cùng một đoạn văn** sẽ được **gộp chung vào 1 card** (`N lỗi cùng vị trí`) để danh sách gọn gàng.
+- Trên mỗi card bạn có thể:
+  - **🎯 Nhảy tới đoạn**: Tự động mở hộp thoại Tìm kiếm của Google Docs, cuộn màn hình và tô sáng đúng đoạn đang lỗi (nếu Docs chưa mở sẵn Find bar, tool cũng copy sẵn cụm chữ để bạn nhấn `Ctrl+F → Ctrl+V`).
+  - **✨ Sửa** / **✨ Sửa hết (N)** / **Sửa tất cả**: Sửa từng lỗi con, sửa toàn bộ lỗi của một đoạn, hoặc sửa toàn bộ tài liệu (ghi thẳng vào Google Docs nếu đã kết nối Apps Script / OAuth, hoặc áp dụng vào bản `.docx` để tải về).
+  - **🙈 Bỏ qua** / **🙈 Bỏ qua tất cả**: Bỏ qua các trường hợp ngoại lệ đặc biệt (được lưu theo từng tài liệu, trừ khỏi điểm tuân thủ và không bị sửa khi bấm *Sửa tất cả*). Tích **Hiện lỗi đã bỏ qua** hoặc bấm **Khôi phục tất cả** để bật lại.
+  - **⬇ Tải DOCX đã sửa** & **📄 Xuất báo cáo `.MD`**: Xuất file Word đã áp dụng các bản sửa hoặc báo cáo tổng hợp Markdown.
+
+### 4. Kiểm tra cấu trúc tài liệu (Tab **Cấu trúc**)
+- Hiển thị cây **Chương, Heading 1–6, Figure, Table** theo thứ tự từ trên xuống, tự động gắn nhãn đỏ **Sai cấp!** nếu đề mục gán sai Heading level.
+- Bấm **🎯 Nhảy tới** để cuộn tới mục đó trong Google Docs, hoặc **Quét mục** để kiểm tra riêng nội dung của chương/mục đó.
+
+### 5. Tùy chỉnh cấu hình chung & bảng quy chuẩn (Tab **Quy chuẩn**)
+- Ở khung **Cấu hình chung**, bạn có thể chỉnh và bấm **Lưu cấu hình**:
+  - **Font mặc định**, **Size nội dung (pt)**, **Màu chữ chuẩn** (chọn màu hoặc nhập mã Hex).
+  - **Cỡ chữ Tiêu đề / Heading (`Title`, `Chapter`, `H1`–`H6`)**.
+  - **Số thứ tự ảnh (Figure)**: chọn **Theo chương (`1.1, 2.1...`)** hoặc **Tăng dần từ trên xuống (`1, 2, 3...`)**.
+  - **Format ảnh**: Căn lề (`Center`/`Left`/`Right`/`Không ép`), khoảng cách `Before`/`After` (pt), **Cấm ảnh làm Heading**, **Bắt buộc Caption dưới ảnh**.
+  - **Số trang (Footer)**: Bật/tắt kiểm tra số trang trong Footer, vị trí (`Center`/`Right`/`Left`) và size chữ.
+- Phía dưới là 5 bảng quy chuẩn tra cứu nhanh (47 thành phần, 25 giãn dòng, 21 bố cục A4, 24 quy chuẩn đánh số, 19 thiết lập Word/Docs) hoặc bấm **Mở toàn trang** để chỉnh sửa từng thành phần chi tiết.
+
+---
+
 ## Cấu hình sửa trực tiếp trên Google Docs (Tuỳ chọn)
 
 > **Lưu ý:** Chức năng **Đọc & Quét lỗi** trên Google Docs chạy **ngay lập tức không cần cài đặt**. Bạn chỉ cần cấu hình thêm 1 trong 2 cách dưới đây khi muốn bấm nút **Sửa lỗi / Sửa tất cả** ghi thẳng vào file Google Docs đang mở:
