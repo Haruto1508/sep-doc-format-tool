@@ -330,8 +330,8 @@ function renderFilteredIssues() {
           ${iss.snippet ? `<div class="snippet">${escapeHtml(iss.snippet)}</div>` : ""}
           <div class="issue-actions">
             ${
-              iss.snippet && state.activeTabInfo?.isGoogleDoc
-                ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.snippet)}">🔍 Tìm trong Docs</button>`
+              (iss.locateText || iss.snippet) && state.activeTabInfo?.isGoogleDoc
+                ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.locateText || iss.snippet)}">🎯 Nhảy tới đoạn</button>`
                 : ""
             }
             ${
@@ -368,6 +368,11 @@ function renderOutline(outline = []) {
             <div class="outline-text">${escapeHtml(item.text)}</div>
           </div>
           <div class="btn-group-xs">
+            ${
+              item.locateText && state.activeTabInfo?.isGoogleDoc
+                ? `<button class="btn-xs btn-locate-outline" data-snippet="${escapeHtml(item.locateText)}">🎯 Nhảy tới</button>`
+                : ""
+            }
             <button class="btn-xs btn-scan-section" data-start="${item.paragraphIndex}" data-end="${endIdx}">Quét mục</button>
           </div>
         </div>`;
@@ -682,8 +687,13 @@ function wireEvents() {
     const locateBtn = e.target.closest(".btn-locate");
     if (locateBtn) {
       try {
-        await sendBg({ type: "LOCATE_IN_GDOCS", snippet: locateBtn.dataset.snippet });
-        showBanner("Đã copy trích đoạn — nhấn Ctrl+F rồi Ctrl+V trong Google Docs để nhảy tới.", "info");
+        const res = await sendBg({ type: "LOCATE_IN_GDOCS", snippet: locateBtn.dataset.snippet });
+        showBanner(
+          res.jumped
+            ? "Đã tự động nhảy tới đoạn lỗi trong Google Docs!"
+            : "Đã copy đoạn lỗi — nhấn Ctrl+F rồi Ctrl+V trong Google Docs để nhảy tới.",
+          res.jumped ? "ok" : "info"
+        );
       } catch (err) {
         showBanner(err.message, "err");
       }
@@ -697,8 +707,18 @@ function wireEvents() {
     }
   });
 
-  // Delegated scan-section from Outline tab
+  // Delegated scan-section & jump from Outline tab
   $("outlineList").addEventListener("click", async (e) => {
+    const locateBtn = e.target.closest(".btn-locate-outline");
+    if (locateBtn) {
+      try {
+        await sendBg({ type: "LOCATE_IN_GDOCS", snippet: locateBtn.dataset.snippet });
+      } catch (err) {
+        showBanner(err.message, "err");
+      }
+      return;
+    }
+
     const secBtn = e.target.closest(".btn-scan-section");
     if (!secBtn) return;
     const startIndex = Number(secBtn.dataset.start);

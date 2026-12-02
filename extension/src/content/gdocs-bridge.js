@@ -73,6 +73,100 @@
     return "";
   }
 
+  function simulateClick(el) {
+    if (!el) return false;
+    ["mousedown", "mouseup", "click"].forEach((evType) => {
+      el.dispatchEvent(new MouseEvent(evType, { bubbles: true, cancelable: true, view: window }));
+    });
+    return true;
+  }
+
+  function findVisibleInput() {
+    const selectors = [
+      ".docs-findbar-input",
+      ".docs-findandreplacedialog input[type='text']",
+      ".docs-findandreplacedialog .docs-findinput-input",
+      "input[aria-label*='Find' i]",
+      "input[aria-label*='Tìm' i]"
+    ];
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el && el.offsetParent !== null) return el;
+    }
+    return null;
+  }
+
+  async function jumpToTextInGoogleDocs(rawSnippet) {
+    const clean = (rawSnippet || "")
+      .replace(/^\[Ảnh\]\s*/i, "")
+      .replace(/…$/, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 55);
+
+    if (!clean) {
+      showToast("Đoạn này là hình ảnh không có chữ để định vị tự động.");
+      return { jumped: false };
+    }
+
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(clean).catch(() => {});
+    }
+
+    let findInput = findVisibleInput();
+    if (!findInput) {
+      // Open Google Docs Edit menu -> Find and replace (works in both EN & VI UIs)
+      const editMenu = document.getElementById("docs-edit-menu");
+      if (editMenu) {
+        simulateClick(editMenu);
+        await new Promise((r) => setTimeout(r, 120));
+        const menuItems = document.querySelectorAll(".goog-menuitem");
+        for (const item of menuItems) {
+          const accel = item.querySelector(".goog-menuitem-accel")?.textContent || "";
+          const label = item.textContent || "";
+          if (/Ctrl\+[HF]/i.test(accel) || /⌘[HF]/i.test(accel) || /Find and replace|Tìm và thay thế/i.test(label)) {
+            simulateClick(item);
+            break;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 180));
+        findInput = findVisibleInput();
+      }
+    }
+
+    if (findInput) {
+      findInput.focus();
+      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (nativeSetter) {
+        nativeSetter.call(findInput, clean);
+      } else {
+        findInput.value = clean;
+      }
+      findInput.dispatchEvent(new Event("input", { bubbles: true }));
+      findInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+      await new Promise((r) => setTimeout(r, 120));
+      const nextBtn =
+        document.querySelector(".docs-findandreplacedialog-button-next") ||
+        document.querySelector(".docs-findbar-next") ||
+        document.querySelector("[aria-label*='Next' i][role='button']") ||
+        document.querySelector("[aria-label*='Tiếp' i][role='button']");
+
+      if (nextBtn) {
+        simulateClick(nextBtn);
+      } else {
+        findInput.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+        );
+      }
+      showToast(`Đã nhảy tới đoạn: "${clean.slice(0, 42)}..."`);
+      return { jumped: true };
+    }
+
+    showToast(`Đã copy đoạn lỗi — nhấn Ctrl+F rồi Ctrl+V trong Google Docs để nhảy tới: "${clean.slice(0, 42)}"`);
+    return { jumped: false };
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     (async () => {
       if (msg.type === "PING_BRIDGE") {
@@ -87,12 +181,8 @@
       }
 
       if (msg.type === "LOCATE_SNIPPET") {
-        const clean = (msg.snippet || "").replace(/…$/, "").trim();
-        if (clean && navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(clean).catch(() => {});
-        }
-        showToast(`Đã copy đoạn lỗi — nhấn Ctrl+F rồi Ctrl+V trong Google Docs để nhảy tới: "${clean.slice(0, 42)}"`);
-        sendResponse({ ok: true });
+        const res = await jumpToTextInGoogleDocs(msg.snippet);
+        sendResponse({ ok: true, ...res });
         return;
       }
     })().catch((err) => {

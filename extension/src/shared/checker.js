@@ -42,6 +42,7 @@ function createIssue({
   currentValue,
   expectedValue,
   snippet,
+  locateText = "",
   fixable = false,
   fixLabel = "Sửa lỗi này",
   fixActions = []
@@ -58,6 +59,7 @@ function createIssue({
     currentValue: String(currentValue ?? "—"),
     expectedValue: String(expectedValue ?? "—"),
     snippet: snippet ?? "",
+    locateText: locateText || (snippet ?? "").replace(/…$/, "").trim(),
     fixable: fixable && fixActions.length > 0,
     fixLabel,
     fixActions
@@ -114,6 +116,7 @@ export function buildDocumentOutline(classifiedParagraphs) {
         paragraphIndex: p.index,
         componentId: p.componentId,
         text: previewText(p.text, 75),
+        locateText: (p.text || "").replace(/\s+/g, " ").trim().slice(0, 55),
         namedStyleType: p.namedStyleType,
         level:
           p.componentId === "chapter_title" || p.componentId === "appendix_title"

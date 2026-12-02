@@ -168,11 +168,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           throw new Error("Không tìm thấy tab Google Docs đang mở.");
         }
         await ensureContentScript(info.tabId);
-        await sendTabMessageSafe(info.tabId, {
+        const res = await sendTabMessageSafe(info.tabId, {
           type: "LOCATE_SNIPPET",
           snippet: message.snippet
         });
-        sendResponse({ ok: true });
+        sendResponse({ ok: true, jumped: Boolean(res?.jumped) });
         break;
       }
 
