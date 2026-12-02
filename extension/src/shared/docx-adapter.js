@@ -522,6 +522,7 @@ export async function parseDocx(buffer, meta = {}) {
       const lines = Math.max(1, Math.ceil(paraModel.text.length / 72));
       h += lines * sz * ls;
     }
+    paraModel.yRatioInPage = Math.max(0.03, Math.min(0.92, estHeightPt / PAGE_CONTENT_HEIGHT_PT));
     estHeightPt += h;
     if (estHeightPt >= PAGE_CONTENT_HEIGHT_PT) {
       estPage++;
@@ -573,6 +574,7 @@ export async function parseDocx(buffer, meta = {}) {
                   pageNumber: currentPage
                 });
                 cellModel.estimatedPageNumber = estPage;
+                cellModel.yRatioInPage = Math.max(0.03, Math.min(0.92, estHeightPt / PAGE_CONTENT_HEIGHT_PT));
                 paragraphs.push(cellModel);
               }
             }

@@ -92,6 +92,8 @@ export function groupIssuesByLocation(issues) {
         snippet: iss.snippet || "",
         locateText: iss.locateText || "",
         scrollRatio: iss.scrollRatio ?? null,
+        pageHint: iss.pageHint ?? null,
+        yRatioInPage: iss.yRatioInPage ?? null,
         issues: [],
         fixableCount: 0
       };
@@ -108,6 +110,12 @@ export function groupIssuesByLocation(issues) {
     if (!grp.locateText && iss.locateText) grp.locateText = iss.locateText;
     if (grp.scrollRatio === null && iss.scrollRatio !== null && iss.scrollRatio !== undefined) {
       grp.scrollRatio = iss.scrollRatio;
+    }
+    if (grp.pageHint === null && iss.pageHint !== null && iss.pageHint !== undefined) {
+      grp.pageHint = iss.pageHint;
+    }
+    if (grp.yRatioInPage === null && iss.yRatioInPage !== null && iss.yRatioInPage !== undefined) {
+      grp.yRatioInPage = iss.yRatioInPage;
     }
   }
 

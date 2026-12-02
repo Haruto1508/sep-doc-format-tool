@@ -45,6 +45,8 @@ function createIssue({
   snippet,
   locateText = "",
   scrollRatio = null,
+  pageHint = null,
+  yRatioInPage = null,
   fixable = false,
   fixLabel = "Sửa lỗi này",
   fixActions = []
@@ -63,6 +65,8 @@ function createIssue({
     snippet: snippet ?? "",
     locateText: locateText || (snippet ?? "").replace(/…$/, "").trim(),
     scrollRatio,
+    pageHint,
+    yRatioInPage,
     fixable: fixable && fixActions.length > 0,
     fixLabel,
     fixActions
@@ -1202,13 +1206,30 @@ export function auditDocument(docModel, options = {}) {
   }
 
   const totalParas = Math.max(1, classified.length - 1);
+  const paraByIdx = new Map(classified.map((p) => [p.index, p]));
   for (const iss of issues) {
-    if (iss.scrollRatio === null && iss.paragraphIndex !== null && iss.paragraphIndex !== undefined) {
-      iss.scrollRatio = Math.max(0, Math.min(1, iss.paragraphIndex / totalParas));
+    if (iss.paragraphIndex !== null && iss.paragraphIndex !== undefined) {
+      if (iss.scrollRatio === null) {
+        iss.scrollRatio = Math.max(0, Math.min(1, iss.paragraphIndex / totalParas));
+      }
+      const p = paraByIdx.get(iss.paragraphIndex);
+      if (p) {
+        if (iss.pageHint === null) {
+          iss.pageHint = maxPageNumber > 1 ? (p.pageNumber || 1) : (p.estimatedPageNumber || p.pageNumber || 1);
+        }
+        if (iss.yRatioInPage === null) {
+          iss.yRatioInPage = p.yRatioInPage ?? 0.2;
+        }
+      }
     }
   }
   for (const item of outline) {
     item.scrollRatio = Math.max(0, Math.min(1, item.paragraphIndex / totalParas));
+    const p = paraByIdx.get(item.paragraphIndex);
+    if (p) {
+      item.pageHint = maxPageNumber > 1 ? (p.pageNumber || 1) : (p.estimatedPageNumber || p.pageNumber || 1);
+      item.yRatioInPage = p.yRatioInPage ?? 0.2;
+    }
   }
 
   const checkedCount = targetIndices

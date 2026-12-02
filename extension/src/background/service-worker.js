@@ -171,7 +171,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const res = await sendTabMessageSafe(info.tabId, {
           type: "LOCATE_SNIPPET",
           snippet: message.snippet,
-          scrollRatio: message.scrollRatio ?? null
+          scrollRatio: message.scrollRatio ?? null,
+          pageHint: message.pageHint ?? null,
+          yRatioInPage: message.yRatioInPage ?? null,
+          errorTitle: message.errorTitle || ""
         });
         sendResponse({
           ok: true,

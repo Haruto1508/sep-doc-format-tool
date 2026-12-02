@@ -466,7 +466,7 @@ function renderFilteredIssues() {
             <div class="issue-actions">
               ${
                 (iss.locateText || iss.snippet || iss.scrollRatio !== null) && state.activeTabInfo?.isGoogleDoc
-                  ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.locateText || iss.snippet)}" data-scroll-ratio="${iss.scrollRatio ?? ""}">🎯 Nhảy tới đoạn</button>`
+                  ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.locateText || iss.snippet)}" data-scroll-ratio="${iss.scrollRatio ?? ""}" data-page-hint="${iss.pageHint ?? ""}" data-y-ratio="${iss.yRatioInPage ?? ""}" data-error-title="${escapeHtml(iss.title)}">🎯 Nhảy tới đoạn</button>`
                   : ""
               }
               <button class="btn-xs btn-toggle-ignore" data-issue-id="${escapeHtml(iss.id)}">${isIgnored ? "↩ Khôi phục" : "🙈 Bỏ qua"}</button>
@@ -529,7 +529,7 @@ function renderFilteredIssues() {
           <div class="issue-actions">
             ${
               (grp.locateText || grp.snippet || grp.scrollRatio !== null) && state.activeTabInfo?.isGoogleDoc
-                ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(grp.locateText || grp.snippet)}" data-scroll-ratio="${grp.scrollRatio ?? ""}">🎯 Nhảy tới đoạn</button>`
+                ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(grp.locateText || grp.snippet)}" data-scroll-ratio="${grp.scrollRatio ?? ""}" data-page-hint="${grp.pageHint ?? ""}" data-y-ratio="${grp.yRatioInPage ?? ""}" data-error-title="${escapeHtml(`${grp.issues.length} lỗi cùng đoạn`)}">🎯 Nhảy tới đoạn</button>`
                 : ""
             }
             <button class="btn-xs btn-ignore-group" data-issue-ids="${escapeHtml(groupIssueIds)}">${allIgnored ? "↩ Khôi phục nhóm" : "🙈 Bỏ qua tất cả"}</button>
@@ -569,7 +569,7 @@ function renderOutline(outline = []) {
           <div class="btn-group-xs">
             ${
               (item.locateText || item.scrollRatio !== undefined) && state.activeTabInfo?.isGoogleDoc
-                ? `<button class="btn-xs btn-locate-outline" data-snippet="${escapeHtml(item.locateText || "")}" data-scroll-ratio="${item.scrollRatio ?? ""}">🎯 Nhảy tới</button>`
+                ? `<button class="btn-xs btn-locate-outline" data-snippet="${escapeHtml(item.locateText || "")}" data-scroll-ratio="${item.scrollRatio ?? ""}" data-page-hint="${item.pageHint ?? ""}" data-y-ratio="${item.yRatioInPage ?? ""}" data-error-title="${escapeHtml(item.componentId)}">🎯 Nhảy tới</button>`
                 : ""
             }
             <button class="btn-xs btn-scan-section" data-start="${item.paragraphIndex}" data-end="${endIdx}">Quét mục</button>
@@ -922,10 +922,17 @@ function wireEvents() {
       try {
         const rawRatio = locateBtn.dataset.scrollRatio;
         const scrollRatio = rawRatio !== "" && rawRatio !== undefined ? Number(rawRatio) : null;
+        const rawPage = locateBtn.dataset.pageHint;
+        const pageHint = rawPage !== "" && rawPage !== undefined ? Number(rawPage) : null;
+        const rawY = locateBtn.dataset.yRatio;
+        const yRatioInPage = rawY !== "" && rawY !== undefined ? Number(rawY) : null;
         const res = await sendBg({
           type: "LOCATE_IN_GDOCS",
           snippet: locateBtn.dataset.snippet,
-          scrollRatio
+          scrollRatio,
+          pageHint,
+          yRatioInPage,
+          errorTitle: locateBtn.dataset.errorTitle || ""
         });
         showBanner(
           res.jumped
@@ -979,10 +986,17 @@ function wireEvents() {
       try {
         const rawRatio = locateBtn.dataset.scrollRatio;
         const scrollRatio = rawRatio !== "" && rawRatio !== undefined ? Number(rawRatio) : null;
+        const rawPage = locateBtn.dataset.pageHint;
+        const pageHint = rawPage !== "" && rawPage !== undefined ? Number(rawPage) : null;
+        const rawY = locateBtn.dataset.yRatio;
+        const yRatioInPage = rawY !== "" && rawY !== undefined ? Number(rawY) : null;
         await sendBg({
           type: "LOCATE_IN_GDOCS",
           snippet: locateBtn.dataset.snippet,
-          scrollRatio
+          scrollRatio,
+          pageHint,
+          yRatioInPage,
+          errorTitle: locateBtn.dataset.errorTitle || ""
         });
       } catch (err) {
         showBanner(err.message, "err");

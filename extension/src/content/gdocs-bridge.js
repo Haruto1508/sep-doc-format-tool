@@ -108,26 +108,160 @@
     return null;
   }
 
-  function scrollGoogleDocsToRatio(scrollRatio) {
-    if (typeof scrollRatio !== "number" || !Number.isFinite(scrollRatio)) return false;
-    const candidates = [
-      document.querySelector(".kix-appview-editor"),
-      document.querySelector(".docs-editor-container"),
-      document.scrollingElement
-    ].filter(Boolean);
-
-    for (const scroller of candidates) {
-      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
-      if (maxScroll > 100) {
-        const targetTop = Math.max(0, Math.round(scrollRatio * maxScroll - scroller.clientHeight * 0.22));
-        scroller.scrollTo({ top: targetTop, behavior: "smooth" });
-        return true;
-      }
-    }
-    return false;
+  function removeSpotlight() {
+    document.getElementById("docformat-error-spotlight")?.remove();
   }
 
-  async function jumpToTextInGoogleDocs(rawSnippet, scrollRatio = null) {
+  function showSpotlightOverlay({ pageEl, scroller, yRatioInPage, scrollRatio, cleanText, errorTitle, pageHint }) {
+    removeSpotlight();
+
+    const styleId = "docformat-spotlight-style";
+    if (!document.getElementById(styleId)) {
+      const st = document.createElement("style");
+      st.id = styleId;
+      st.textContent = `
+        @keyframes docformatPulse {
+          0%, 100% { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.85), 0 0 18px rgba(245, 158, 11, 0.45); }
+          50% { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.9), 0 0 26px rgba(239, 68, 68, 0.55); }
+        }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const ratio = typeof yRatioInPage === "number" && Number.isFinite(yRatioInPage) ? yRatioInPage : 0.2;
+    const host = pageEl || scroller || document.body;
+    const hostPos = window.getComputedStyle(host).position;
+    if (hostPos === "static") host.style.position = "relative";
+
+    const box = document.createElement("div");
+    box.id = "docformat-error-spotlight";
+
+    let topPx = 120;
+    let leftCss = "6%";
+    let widthCss = "88%";
+    if (pageEl) {
+      topPx = Math.max(24, Math.round(ratio * pageEl.offsetHeight) - 16);
+    } else if (scroller) {
+      const sr = typeof scrollRatio === "number" ? scrollRatio : 0.2;
+      topPx = Math.max(24, Math.round(sr * scroller.scrollHeight) - 16);
+      leftCss = "12%";
+      widthCss = "76%";
+    }
+
+    Object.assign(box.style, {
+      position: "absolute",
+      top: `${topPx}px`,
+      left: leftCss,
+      width: widthCss,
+      height: "42px",
+      background: "rgba(250, 204, 21, 0.28)",
+      border: "2px solid #f59e0b",
+      borderRadius: "6px",
+      zIndex: "99998",
+      pointerEvents: "none",
+      animation: "docformatPulse 1.4s ease-in-out 4"
+    });
+
+    const badge = document.createElement("div");
+    Object.assign(badge.style, {
+      position: "absolute",
+      top: "-34px",
+      left: "0",
+      background: "#1e293b",
+      color: "#fef08a",
+      padding: "5px 10px",
+      borderRadius: "8px",
+      fontSize: "12px",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+      fontWeight: "600",
+      display: "flex",
+      alignItems: "center",
+      gap: "8px",
+      boxShadow: "0 6px 18px rgba(15, 23, 42, 0.35)",
+      border: "1px solid #f59e0b",
+      pointerEvents: "auto",
+      maxWidth: "100%",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis"
+    });
+
+    const titlePart = errorTitle ? `${errorTitle} • ` : "";
+    const pagePart = pageHint ? `Trang ~${pageHint}: ` : "";
+    const textPart = cleanText ? `"${cleanText.slice(0, 44)}"` : "Vị trí hình ảnh / đoạn lỗi";
+
+    const labelSpan = document.createElement("span");
+    labelSpan.textContent = `🎯 ${pagePart}${titlePart}${textPart}`;
+    labelSpan.style.overflow = "hidden";
+    labelSpan.style.textOverflow = "ellipsis";
+
+    const closeBtn = document.createElement("button");
+    closeBtn.textContent = "×";
+    Object.assign(closeBtn.style, {
+      background: "transparent",
+      border: "none",
+      color: "#f8fafc",
+      fontSize: "15px",
+      cursor: "pointer",
+      padding: "0 2px",
+      lineHeight: "1"
+    });
+    closeBtn.addEventListener("click", removeSpotlight);
+
+    badge.appendChild(labelSpan);
+    badge.appendChild(closeBtn);
+    box.appendChild(badge);
+    host.appendChild(box);
+
+    clearTimeout(window.__docformatSpotlightTimer);
+    window.__docformatSpotlightTimer = setTimeout(removeSpotlight, 12000);
+  }
+
+  function findDomLineMatch(cleanText) {
+    if (!cleanText || cleanText.length < 4) return null;
+    const needle = cleanText.slice(0, 32).toLowerCase();
+    const lines = document.querySelectorAll(".kix-lineview-content, .kix-wordhtmlgenerator-word-node, [aria-label]");
+    for (const el of lines) {
+      const txt = (el.textContent || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().toLowerCase();
+      if (txt && txt.includes(needle)) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function scrollGoogleDocsToLocation({ scrollRatio, pageHint, yRatioInPage }) {
+    const scroller =
+      document.querySelector(".kix-appview-editor") ||
+      document.querySelector(".docs-editor-container") ||
+      document.scrollingElement;
+    if (!scroller) return { scrolled: false, pageEl: null, scroller: null };
+
+    const pages = document.querySelectorAll(".kix-page-paginated");
+    if (pageHint && pages.length >= pageHint && pageHint >= 1) {
+      const pageEl = pages[pageHint - 1];
+      const yInPage = typeof yRatioInPage === "number" && Number.isFinite(yRatioInPage) ? yRatioInPage : 0.2;
+      const pageRect = pageEl.getBoundingClientRect();
+      const scrollerRect = scroller.getBoundingClientRect();
+      const pageTopInScroller = scroller.scrollTop + (pageRect.top - scrollerRect.top);
+      const targetTop = Math.max(0, Math.round(pageTopInScroller + yInPage * pageEl.offsetHeight - scroller.clientHeight * 0.28));
+      scroller.scrollTo({ top: targetTop, behavior: "smooth" });
+      return { scrolled: true, pageEl, scroller };
+    }
+
+    if (typeof scrollRatio === "number" && Number.isFinite(scrollRatio)) {
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      if (maxScroll > 50) {
+        const targetTop = Math.max(0, Math.round(scrollRatio * maxScroll - scroller.clientHeight * 0.25));
+        scroller.scrollTo({ top: targetTop, behavior: "smooth" });
+        return { scrolled: true, pageEl: null, scroller };
+      }
+    }
+    return { scrolled: false, pageEl: null, scroller };
+  }
+
+  async function jumpToTextInGoogleDocs(rawSnippet, options = {}) {
+    const { scrollRatio = null, pageHint = null, yRatioInPage = null, errorTitle = "" } = options;
     const clean = (rawSnippet || "")
       .replace(/^\[Ảnh\]\s*/i, "")
       .replace(/^\[Hình ảnh sau:\s*"/i, "")
@@ -137,19 +271,39 @@
       .trim()
       .slice(0, 50);
 
-    const scrolled = scrollGoogleDocsToRatio(scrollRatio);
+    // 1. If DOM line exists (e.g. Accessibility mode), scroll straight to exact line & highlight it
+    const domMatch = findDomLineMatch(clean);
+    if (domMatch) {
+      domMatch.scrollIntoView({ behavior: "smooth", block: "center" });
+      const prevBg = domMatch.style.backgroundColor;
+      domMatch.style.backgroundColor = "rgba(250, 204, 21, 0.55)";
+      setTimeout(() => { domMatch.style.backgroundColor = prevBg; }, 8000);
+    }
+
+    // 2. Scroll Google Docs editor to exact page + Y position and draw spotlight overlay
+    const loc = scrollGoogleDocsToLocation({ scrollRatio, pageHint, yRatioInPage });
+    showSpotlightOverlay({
+      pageEl: loc.pageEl,
+      scroller: loc.scroller,
+      yRatioInPage,
+      scrollRatio,
+      cleanText: clean,
+      errorTitle,
+      pageHint
+    });
 
     if (clean && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(clean).catch(() => {});
     }
 
+    // 3. Also drive Google Docs Find dialog if already open or if menu opens cleanly
     let findInput = findVisibleInput();
     if (!findInput && clean) {
-      // Try opening Google Docs Edit menu -> Find and replace if available
       const editMenu = document.getElementById("docs-edit-menu");
       if (editMenu) {
+        editMenu.focus();
         simulateClick(editMenu);
-        await new Promise((r) => setTimeout(r, 140));
+        await new Promise((r) => setTimeout(r, 160));
         const menuItems = document.querySelectorAll(".goog-menuitem");
         for (const item of menuItems) {
           const accel = item.querySelector(".goog-menuitem-accel")?.textContent || "";
@@ -163,7 +317,7 @@
             break;
           }
         }
-        await new Promise((r) => setTimeout(r, 200));
+        await new Promise((r) => setTimeout(r, 220));
         findInput = findVisibleInput();
       }
     }
@@ -198,16 +352,15 @@
           );
         });
       }
-      showToast(`Đã nhảy tới đoạn: "${clean.slice(0, 42)}..."`);
-      return { jumped: true, scrolled };
+      showToast(`Đã tìm & tô sáng: "${clean.slice(0, 40)}"`);
+      return { jumped: true, scrolled: loc.scrolled };
     }
 
-    if (scrolled) {
-      const pct = Math.round((scrollRatio || 0) * 100);
+    if (loc.scrolled) {
       showToast(
         clean
-          ? `Đã cuộn tới vùng ~${pct}% & copy đoạn tìm kiếm (nhấn Ctrl+F → Ctrl+V để tô sáng chính xác).`
-          : `Đã cuộn tới vùng hình ảnh (~${pct}%).`
+          ? `Đã cuộn & đánh dấu vị trí (nhấn Ctrl+F → Ctrl+V để tô chữ "${clean.slice(0, 28)}...")`
+          : `Đã cuộn & đánh dấu vị trí hình ảnh.`
       );
       return { jumped: false, scrolled: true };
     }
@@ -230,7 +383,12 @@
       }
 
       if (msg.type === "LOCATE_SNIPPET") {
-        const res = await jumpToTextInGoogleDocs(msg.snippet, msg.scrollRatio ?? null);
+        const res = await jumpToTextInGoogleDocs(msg.snippet, {
+          scrollRatio: msg.scrollRatio ?? null,
+          pageHint: msg.pageHint ?? null,
+          yRatioInPage: msg.yRatioInPage ?? null,
+          errorTitle: msg.errorTitle || ""
+        });
         sendResponse({ ok: true, ...res });
         return;
       }
