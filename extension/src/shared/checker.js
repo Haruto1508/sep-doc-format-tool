@@ -9,7 +9,8 @@ import {
   RULE_CATEGORY_LABELS,
   getComponentRule,
   getSpacingRule,
-  getPageLayoutRules
+  getPageLayoutRules,
+  getGeneralConfig
 } from "./rules.js";
 import { classifyDocument } from "./classifier.js";
 
@@ -146,6 +147,8 @@ export function buildDocumentOutline(classifiedParagraphs) {
 export function auditDocument(docModel, options = {}) {
   const scope = options.scope || "full";
   const customRules = options.customRules || null;
+  const general = getGeneralConfig(customRules);
+  const skipFirstPage = options.skipFirstPage ?? general.skipFirstPage;
   const checkSpacing = options.checkSpacing !== false;
   const checkIndents = options.checkIndents !== false;
 
@@ -164,7 +167,23 @@ export function auditDocument(docModel, options = {}) {
     }
   }
 
-  const inScope = (pIndex) => !targetIndices || targetIndices.has(pIndex);
+  // Determine first-page paragraphs when skipFirstPage is enabled
+  const hasMultiPageBreaks = classified.some((p) => (p.pageNumber || 1) >= 2);
+  let firstBodyBoundaryIdx = classified.findIndex((p) =>
+    ["chapter_title", "toc_title", "abstract_title", "appendix_title", "heading_1"].includes(p.componentId)
+  );
+  if (firstBodyBoundaryIdx === -1) firstBodyBoundaryIdx = classified.length;
+
+  const isOnSkippedFirstPage = (p) => {
+    if (!skipFirstPage || scope !== "full") return false;
+    if (hasMultiPageBreaks) return (p.pageNumber || 1) === 1;
+    return p.index < firstBodyBoundaryIdx;
+  };
+
+  const inScope = (pIndex, pObj = null) => {
+    if (pObj && isOnSkippedFirstPage(pObj)) return false;
+    return !targetIndices || targetIndices.has(pIndex);
+  };
   const issues = [];
   let issueSeq = 1;
   const nextId = (prefix) => `${prefix}_${issueSeq++}`;
@@ -172,6 +191,7 @@ export function auditDocument(docModel, options = {}) {
   // Track global sequence states across the full doc so selection checks still know true expected numbers
   let prevHeadingLevel = 0;
   const figCounterByChapter = new Map();
+  let globalFigSeq = 0;
   const tblCounterByChapter = new Map();
   let lastNumSegments = null;
 
@@ -179,9 +199,10 @@ export function auditDocument(docModel, options = {}) {
     const p = classified[i];
     const trimmed = (p.text || "").trim();
 
-    // --- BUG 3: Image formatted as Heading ---
-    if (p.hasImage && /^(TITLE|SUBTITLE|HEADING_[1-6])$/.test(p.namedStyleType)) {
-      if (inScope(p.index)) {
+    // --- BUG 3 & Image Formatting Rules ---
+    if (p.hasImage && general.disallowImageInHeading && /^(TITLE|SUBTITLE|HEADING_[1-6])$/.test(p.namedStyleType)) {
+      if (inScope(p.index, p)) {
+        const imgAlign = general.imageAlignment !== "Any" ? general.imageAlignment : "Center";
         issues.push(
           createIssue({
             id: nextId("img_head"),
@@ -193,7 +214,7 @@ export function auditDocument(docModel, options = {}) {
             description:
               "Đoạn chứa hình ảnh đang mang style Heading/Title (sẽ bị nhảy vào Mục lục và sai giãn dòng).",
             currentValue: p.namedStyleType,
-            expectedValue: "NORMAL_TEXT (Center)",
+            expectedValue: `NORMAL_TEXT (${imgAlign})`,
             snippet: trimmed ? `[Ảnh] ${previewText(trimmed)}` : "[Hình ảnh không có chữ]",
             fixable: true,
             fixLabel: "Chuyển ảnh về Normal",
@@ -202,9 +223,9 @@ export function auditDocument(docModel, options = {}) {
                 type: "updateParagraphStyle",
                 paragraphIndex: p.index,
                 namedStyleType: "NORMAL_TEXT",
-                alignment: "Center",
-                beforePt: 6,
-                afterPt: 6,
+                alignment: imgAlign,
+                beforePt: general.imageBeforePt ?? 6,
+                afterPt: general.imageAfterPt ?? 6,
                 lineSpacing: 1.0
               }
             ]
@@ -214,12 +235,100 @@ export function auditDocument(docModel, options = {}) {
       if (p.componentId === "image_only") continue;
     }
 
-    if (p.componentId === "empty" || p.componentId === "image_only") continue;
+    if (p.componentId === "image_only") {
+      if (inScope(p.index, p)) {
+        if (general.imageAlignment !== "Any" && p.alignment && p.alignment !== general.imageAlignment) {
+          issues.push(
+            createIssue({
+              id: nextId("img_align"),
+              category: RULE_CATEGORIES.ALIGNMENT,
+              severity: "warning",
+              paragraphIndex: p.index,
+              componentId: "image_only",
+              title: "Sai căn lề hình ảnh",
+              description: `Hình ảnh cần được căn ${general.imageAlignment}.`,
+              currentValue: p.alignment,
+              expectedValue: general.imageAlignment,
+              snippet: "[Hình ảnh]",
+              fixable: true,
+              fixLabel: `Căn ${general.imageAlignment} ảnh`,
+              fixActions: [
+                {
+                  type: "updateParagraphStyle",
+                  paragraphIndex: p.index,
+                  alignment: general.imageAlignment
+                }
+              ]
+            })
+          );
+        }
+
+        const befImgDiff = !approxEqual(p.beforePt, general.imageBeforePt ?? 6, 0.5);
+        const aftImgDiff = !approxEqual(p.afterPt, general.imageAfterPt ?? 6, 0.5);
+        if (checkSpacing && (befImgDiff || aftImgDiff)) {
+          issues.push(
+            createIssue({
+              id: nextId("img_space"),
+              category: RULE_CATEGORIES.SPACING,
+              severity: "info",
+              paragraphIndex: p.index,
+              componentId: "image_only",
+              title: "Sai khoảng cách trên/dưới hình ảnh",
+              description: `Khoảng cách chuẩn quanh hình ảnh: Before ${general.imageBeforePt}pt, After ${general.imageAfterPt}pt.`,
+              currentValue: `B:${p.beforePt}pt, A:${p.afterPt}pt`,
+              expectedValue: `B:${general.imageBeforePt}pt, A:${general.imageAfterPt}pt`,
+              snippet: "[Hình ảnh]",
+              fixable: true,
+              fixLabel: "Chuẩn hóa khoảng cách ảnh",
+              fixActions: [
+                {
+                  type: "updateParagraphStyle",
+                  paragraphIndex: p.index,
+                  beforePt: general.imageBeforePt ?? 6,
+                  afterPt: general.imageAfterPt ?? 6,
+                  lineSpacing: 1.0
+                }
+              ]
+            })
+          );
+        }
+
+        if (general.requireFigureCaption) {
+          let nextNonEmpty = null;
+          for (let j = i + 1; j < classified.length; j++) {
+            if (classified[j].componentId !== "empty") {
+              nextNonEmpty = classified[j];
+              break;
+            }
+          }
+          if (!nextNonEmpty || nextNonEmpty.componentId !== "figure_caption") {
+            issues.push(
+              createIssue({
+                id: nextId("img_nocap"),
+                category: RULE_CATEGORIES.FIGURE_NUMBERING,
+                severity: "warning",
+                paragraphIndex: p.index,
+                componentId: "image_only",
+                title: "Hình ảnh thiếu Figure Caption phía dưới",
+                description: "Cấu hình yêu cầu mỗi hình ảnh phải có dòng chú thích Figure bên dưới.",
+                currentValue: "Không có Caption",
+                expectedValue: "Figure X.Y. ...",
+                snippet: "[Hình ảnh]",
+                fixable: false
+              })
+            );
+          }
+        }
+      }
+      continue;
+    }
+
+    if (p.componentId === "empty") continue;
 
     // --- BUG 2: AI Em-dash "—" ---
     if (p.text && p.text.includes("—")) {
       const count = (p.text.match(/—/g) || []).length;
-      if (inScope(p.index)) {
+      if (inScope(p.index, p)) {
         const replaced = p.text.replace(/\s*—\s*/g, " - ");
         issues.push(
           createIssue({
@@ -251,18 +360,24 @@ export function auditDocument(docModel, options = {}) {
 
     // --- BUG 4a: Figure Numbering & Position ---
     if (p.componentId === "figure_caption" && p.figureMeta) {
+      globalFigSeq++;
+      const isSeqMode = general.figureNumberMode === "sequential";
       const chapKey = String(p.currentChapter ?? p.figureMeta.chapterToken ?? 1);
-      const nextSeq = (figCounterByChapter.get(chapKey) || 0) + 1;
-      figCounterByChapter.set(chapKey, nextSeq);
+      const nextChapSeq = (figCounterByChapter.get(chapKey) || 0) + 1;
+      figCounterByChapter.set(chapKey, nextChapSeq);
 
-      const expectedPrefix = `Figure ${chapKey}.${nextSeq}.`;
+      const expectedPrefix = isSeqMode
+        ? (p.figureMeta.isSingleNum ? `Figure ${globalFigSeq}.` : `Figure ${chapKey}.${globalFigSeq}.`)
+        : `Figure ${chapKey}.${nextChapSeq}.`;
       const actualPrefix = p.figureMeta.prefixText;
-      const numMismatch =
-        p.figureMeta.chapterToken !== chapKey ||
-        p.figureMeta.seqNumber !== nextSeq ||
-        p.figureMeta.punctuation !== ".";
 
-      if (numMismatch && inScope(p.index)) {
+      const numMismatch = isSeqMode
+        ? (p.figureMeta.seqNumber !== globalFigSeq || p.figureMeta.punctuation !== ".")
+        : (p.figureMeta.chapterToken !== chapKey ||
+          p.figureMeta.seqNumber !== nextChapSeq ||
+          p.figureMeta.punctuation !== ".");
+
+      if (numMismatch && inScope(p.index, p)) {
         const fixedText = `${expectedPrefix}${p.figureMeta.captionText ? " " + p.figureMeta.captionText : ""}`;
         issues.push(
           createIssue({
@@ -272,7 +387,9 @@ export function auditDocument(docModel, options = {}) {
             paragraphIndex: p.index,
             componentId: "figure_caption",
             title: "Sai số thứ tự hoặc định dạng Figure Number",
-            description: `Đánh số hình phải liên tục theo chương (${expectedPrefix}) và đặt dấu chấm sau số.`,
+            description: isSeqMode
+              ? `Số thứ tự ảnh phải tăng dần liên tục từ trên xuống (${expectedPrefix}).`
+              : `Đánh số hình phải liên tục theo chương (${expectedPrefix}) và đặt dấu chấm sau số.`,
             currentValue: actualPrefix,
             expectedValue: expectedPrefix,
             snippet: previewText(p.text),
@@ -290,7 +407,7 @@ export function auditDocument(docModel, options = {}) {
         );
       }
 
-      if (!p.figureMeta.hasImageAbove && p.figureMeta.hasImageBelow && inScope(p.index)) {
+      if (!p.figureMeta.hasImageAbove && p.figureMeta.hasImageBelow && inScope(p.index, p)) {
         issues.push(
           createIssue({
             id: nextId("fig_pos"),
@@ -508,7 +625,7 @@ export function auditDocument(docModel, options = {}) {
     }
 
     // --- Component Style Rules (Tables 1 & 2) ---
-    if (!inScope(p.index)) continue;
+    if (!inScope(p.index, p)) continue;
 
     const rule = getComponentRule(p.componentId, customRules);
     const spacingRule = getSpacingRule(p.componentId, customRules);
@@ -649,8 +766,9 @@ export function auditDocument(docModel, options = {}) {
     }
 
     // --- Font Color ---
+    const expectedColor = (general.defaultColor || "#000000").toUpperCase();
     const badColorRun = nonEmptyRuns.find(
-      (r) => r.color && r.color.toUpperCase() !== "#000000"
+      (r) => r.color && r.color.toUpperCase() !== expectedColor
     );
     if (badColorRun) {
       issues.push(
@@ -661,17 +779,17 @@ export function auditDocument(docModel, options = {}) {
           paragraphIndex: p.index,
           componentId: p.componentId,
           title: "Sai màu chữ (Font Color)",
-          description: "Nội dung văn bản tiêu chuẩn phải dùng màu đen (#000000).",
+          description: `Nội dung văn bản phải dùng màu chuẩn (${expectedColor}).`,
           currentValue: badColorRun.color,
-          expectedValue: "#000000",
+          expectedValue: expectedColor,
           snippet: previewText(p.text),
           fixable: true,
-          fixLabel: "Đổi màu → #000000",
+          fixLabel: `Đổi màu → ${expectedColor}`,
           fixActions: [
             {
               type: "updateTextStyle",
               paragraphIndex: p.index,
-              color: "#000000"
+              color: expectedColor
             }
           ]
         })
@@ -977,11 +1095,68 @@ export function auditDocument(docModel, options = {}) {
         );
       }
     }
+
+    // --- Page Number Checks (Footer) ---
+    if (general.checkPageNumber && docModel.footerInfo) {
+      const fi = docModel.footerInfo;
+      if (!fi.hasPageNumber) {
+        issues.push(
+          createIssue({
+            id: nextId("pgnum_miss"),
+            category: RULE_CATEGORIES.PAGE_LAYOUT,
+            severity: "warning",
+            paragraphIndex: null,
+            componentId: "page_number",
+            title: "Tài liệu chưa đánh số trang (Page Number) ở Footer",
+            description: `Quy chuẩn yêu cầu đánh số trang ở Footer (${general.pageNumberAlign}, ${general.pageNumberSizePt} pt).`,
+            currentValue: "Không có số trang",
+            expectedValue: `${general.pageNumberAlign}, ${general.pageNumberSizePt} pt`,
+            snippet: "Footer / Số trang",
+            fixable: false
+          })
+        );
+      } else {
+        if (general.pageNumberAlign && fi.alignment && fi.alignment !== general.pageNumberAlign) {
+          issues.push(
+            createIssue({
+              id: nextId("pgnum_align"),
+              category: RULE_CATEGORIES.ALIGNMENT,
+              severity: "warning",
+              paragraphIndex: null,
+              componentId: "page_number",
+              title: "Sai căn lề số trang (Page Number)",
+              description: `Số trang trong Footer cần căn ${general.pageNumberAlign}.`,
+              currentValue: fi.alignment,
+              expectedValue: general.pageNumberAlign,
+              snippet: "Footer / Số trang",
+              fixable: false
+            })
+          );
+        }
+        if (fi.sizePt && !approxEqual(fi.sizePt, Number(general.pageNumberSizePt), 0.25)) {
+          issues.push(
+            createIssue({
+              id: nextId("pgnum_size"),
+              category: RULE_CATEGORIES.FONT_SIZE,
+              severity: "warning",
+              paragraphIndex: null,
+              componentId: "page_number",
+              title: "Sai cỡ chữ số trang (Page Number)",
+              description: `Số trang trong Footer cần size ${general.pageNumberSizePt} pt.`,
+              currentValue: `${fi.sizePt} pt`,
+              expectedValue: `${general.pageNumberSizePt} pt`,
+              snippet: "Footer / Số trang",
+              fixable: false
+            })
+          );
+        }
+      }
+    }
   }
 
   const checkedCount = targetIndices
     ? targetIndices.size
-    : classified.filter((p) => p.componentId !== "empty").length;
+    : classified.filter((p) => p.componentId !== "empty" && !isOnSkippedFirstPage(p)).length;
 
   const errorCount = issues.filter((x) => x.severity === "error").length;
   const warningCount = issues.filter((x) => x.severity === "warning").length;

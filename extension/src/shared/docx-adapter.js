@@ -260,7 +260,12 @@ function extractParagraphTextFromRuns(pNode) {
   let hasImage = false;
   let hasEquation = false;
   let hasManualBreak = false;
+  let hasPageBreak = false;
   let hasHyperlink = false;
+
+  if (findDescendants(pNode, "w:lastRenderedPageBreak").length > 0) {
+    hasPageBreak = true;
+  }
 
   function walkRun(rNode, inHyperlink = false) {
     const rPr = parseRPr(findChild(rNode, "w:rPr"));
@@ -279,7 +284,9 @@ function extractParagraphTextFromRuns(pNode) {
         text += "\t";
       } else if (child.name === "w:br") {
         const brType = child.attrs?.["w:type"];
-        if (!brType || brType === "textWrapping") {
+        if (brType === "page") {
+          hasPageBreak = true;
+        } else if (!brType || brType === "textWrapping") {
           hasManualBreak = true;
           text += "\n";
         }
@@ -329,7 +336,7 @@ function extractParagraphTextFromRuns(pNode) {
   }
 
   const fullText = runs.map((r) => r.text).join("");
-  return { runs, fullText, hasImage, hasEquation, hasManualBreak, hasHyperlink };
+  return { runs, fullText, hasImage, hasEquation, hasManualBreak, hasPageBreak, hasHyperlink };
 }
 
 function mapStyleIdToNamed(styleId, styleName = "") {
@@ -413,7 +420,10 @@ function buildParagraphModel(pNode, index, context, extra = {}) {
     hasImage: extracted.hasImage,
     hasEquation: extracted.hasEquation,
     hasManualBreak: extracted.hasManualBreak,
+    hasPageBreak: extracted.hasPageBreak,
+    hasSectionBreak: Boolean(findChild(pPrNode, "w:sectPr")),
     hasHyperlink: extracted.hasHyperlink,
+    pageNumber: extra.pageNumber ?? 1,
     listType,
     listLevel: effectivePPr.listInfo?.level ?? null,
     font: sampleRun.font,
@@ -477,13 +487,21 @@ export async function parseDocx(buffer, meta = {}) {
   const tables = [];
   let pIndex = 0;
   let tableCount = 0;
+  let currentPage = 1;
 
   function processContainer(container, inToc = false) {
     for (const child of container.children || []) {
       if (child.type !== "element") continue;
       if (child.name === "w:p") {
-        const model = buildParagraphModel(child, pIndex++, ctx, { inToc });
+        const pPr = parsePPr(findChild(child, "w:pPr"));
+        if (pPr.pageBreakBefore && pIndex > 0) {
+          currentPage++;
+        }
+        const model = buildParagraphModel(child, pIndex++, ctx, { inToc, pageNumber: currentPage });
         paragraphs.push(model);
+        if (model.hasPageBreak || model.hasSectionBreak) {
+          currentPage++;
+        }
       } else if (child.name === "w:tbl") {
         const tIdx = tableCount++;
         const rows = findChildren(child, "w:tr");
@@ -576,6 +594,35 @@ export async function parseDocx(buffer, meta = {}) {
     }
   }
 
+  // Parse footer*.xml for Page Number verification
+  const footerInfo = { hasFooter: false, hasPageNumber: false, alignment: null, font: null, sizePt: null };
+  for (const [fName, fBytes] of files.entries()) {
+    if (/^word\/footer\d*\.xml$/i.test(fName)) {
+      footerInfo.hasFooter = true;
+      const fRoot = parseXml(textDecoder.decode(fBytes));
+      const fParas = findDescendants(fRoot, "w:p");
+      for (const fp of fParas) {
+        const instrs = findDescendants(fp, "w:instrText")
+          .map((n) => (n.children || []).map((c) => c.text || "").join(""))
+          .join(" ");
+        const fldSimples = findDescendants(fp, "w:fldSimple")
+          .map((n) => n.attrs?.["w:instr"] || "")
+          .join(" ");
+        const sdtGallery = findDescendants(fp, "w:docPartGallery")
+          .map((n) => n.attrs?.["w:val"] || "")
+          .join(" ");
+        if (/\bPAGE\b/i.test(instrs) || /\bPAGE\b/i.test(fldSimples) || /Page Numbers/i.test(sdtGallery)) {
+          footerInfo.hasPageNumber = true;
+          const m = buildParagraphModel(fp, 0, ctx, {});
+          footerInfo.alignment = m.alignment;
+          footerInfo.font = m.font;
+          footerInfo.sizePt = m.sizePt;
+          break;
+        }
+      }
+    }
+  }
+
   return {
     sourceType: meta.sourceType || "docx",
     docId: meta.docId || null,
@@ -584,6 +631,7 @@ export async function parseDocx(buffer, meta = {}) {
     tables,
     layout,
     settings,
+    footerInfo,
     _docxContext: {
       files,
       docRoot,

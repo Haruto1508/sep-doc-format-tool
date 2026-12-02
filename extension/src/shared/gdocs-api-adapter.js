@@ -83,6 +83,7 @@ function parseParagraphElement(paraContainer, index, namedStylesMap, lists, extr
   let hasEquation = false;
   let hasHyperlink = false;
   let hasManualBreak = false;
+  let hasPageBreak = false;
   const runs = [];
   let fullText = "";
 
@@ -91,6 +92,8 @@ function parseParagraphElement(paraContainer, index, namedStylesMap, lists, extr
       hasImage = true;
     } else if (elem.equation) {
       hasEquation = true;
+    } else if (elem.pageBreak) {
+      hasPageBreak = true;
     } else if (elem.textRun) {
       const content = elem.textRun.content || "";
       const cleanContent = content.endsWith("\n") && elem === p.elements[p.elements.length - 1]
@@ -161,7 +164,9 @@ function parseParagraphElement(paraContainer, index, namedStylesMap, lists, extr
     hasImage,
     hasEquation,
     hasManualBreak,
+    hasPageBreak,
     hasHyperlink,
+    pageNumber: extra.pageNumber ?? 1,
     listType: resolveListType(p.bullet, lists),
     listLevel: p.bullet?.nestingLevel ?? null,
     font: sample.font,
@@ -201,11 +206,24 @@ export function parseGoogleDocJson(docJson) {
   const tables = [];
   let pIndex = 0;
   let tableCount = 0;
+  let currentPage = 1;
 
   function walkContent(elements, inToc = false) {
     for (const el of elements) {
-      if (el.paragraph) {
-        paragraphs.push(parseParagraphElement(el, pIndex++, namedStylesMap, lists, { inToc }));
+      if (el.sectionBreak && pIndex > 0) {
+        currentPage++;
+      } else if (el.paragraph) {
+        if (el.paragraph.paragraphStyle?.pageBreakBefore && pIndex > 0) {
+          currentPage++;
+        }
+        const model = parseParagraphElement(el, pIndex++, namedStylesMap, lists, {
+          inToc,
+          pageNumber: currentPage
+        });
+        paragraphs.push(model);
+        if (model.hasPageBreak) {
+          currentPage++;
+        }
       } else if (el.table) {
         const tIdx = tableCount++;
         const startParaIdx = pIndex;

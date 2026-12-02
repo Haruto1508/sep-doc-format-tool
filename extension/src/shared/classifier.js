@@ -7,8 +7,8 @@
 const CHAPTER_REGEX = /^(?:CH(?:APTER|ƯƠNG))\s+(\d+|[IVXLCDM]+)\b(?:\s*[:.\-–—]\s*(.*))?$/i;
 const APPENDIX_REGEX = /^(?:APPENDIX|PHỤ\s+LỤC)\s+([A-Z]|\d+)\b(?:\s*[:.\-–—]\s*(.*))?$/i;
 const NUMBERED_HEADING_REGEX = /^(\d+(?:\.\d+){0,5})\.?\s+(.+)$/;
-const FIGURE_CAPTION_REGEX = /^(?:Figure|Hình)\s+([A-Z]|\d+)\.(\d+)([.:]?)\s*(.*)$/i;
-const TABLE_CAPTION_REGEX = /^(?:Table|Bảng)\s+([A-Z]|\d+)\.(\d+)([.:]?)\s*(.*)$/i;
+const FIGURE_CAPTION_REGEX = /^(?:Figure|Hình)\s+(?:([A-Z]|\d+)\.(\d+)|(\d+))([.:]?)\s*(.*)$/i;
+const TABLE_CAPTION_REGEX = /^(?:Table|Bảng)\s+(?:([A-Z]|\d+)\.(\d+)|(\d+))([.:]?)\s*(.*)$/i;
 const SOURCE_REGEX = /^(?:Source|Nguồn)\s*:\s*(.+)$/i;
 const NOTE_REGEX = /^(?:Note|Ghi\s*chú)\s*:\s*(.+)$/i;
 const EQUATION_NUM_REGEX = /\((\d+\.[A-Z0-9]+|[A-Z]\.\d+)\)\s*$/;
@@ -237,12 +237,15 @@ export function classifyDocument(docModel) {
     if (figMatch) {
       lastVisualContext = "figure";
       componentId = "figure_caption";
+      const isSingleNum = Boolean(figMatch[3]);
+      const captionBody = figMatch[5] || "";
       figureMeta = {
-        chapterToken: figMatch[1].toUpperCase(),
-        seqNumber: Number(figMatch[2]),
-        punctuation: figMatch[3],
-        captionText: figMatch[4],
-        prefixText: rawText.slice(0, rawText.length - figMatch[4].length).trim(),
+        isSingleNum,
+        chapterToken: isSingleNum ? null : figMatch[1].toUpperCase(),
+        seqNumber: Number(isSingleNum ? figMatch[3] : figMatch[2]),
+        punctuation: figMatch[4] || "",
+        captionText: captionBody,
+        prefixText: rawText.slice(0, rawText.length - captionBody.length).trim(),
         hasImageAbove: Boolean(prevP?.hasImage),
         hasImageBelow: Boolean(nextP?.hasImage)
       };
@@ -260,12 +263,15 @@ export function classifyDocument(docModel) {
     if (tblMatch) {
       lastVisualContext = "table";
       componentId = "table_caption";
+      const isSingleNum = Boolean(tblMatch[3]);
+      const captionBody = tblMatch[5] || "";
       tableMeta = {
-        chapterToken: tblMatch[1].toUpperCase(),
-        seqNumber: Number(tblMatch[2]),
-        punctuation: tblMatch[3],
-        captionText: tblMatch[4],
-        prefixText: rawText.slice(0, rawText.length - tblMatch[4].length).trim(),
+        isSingleNum,
+        chapterToken: isSingleNum ? null : tblMatch[1].toUpperCase(),
+        seqNumber: Number(isSingleNum ? tblMatch[3] : tblMatch[2]),
+        punctuation: tblMatch[4] || "",
+        captionText: captionBody,
+        prefixText: rawText.slice(0, rawText.length - captionBody.length).trim(),
         hasTableAbove: Boolean(prevP?.inTable),
         hasTableBelow: Boolean(nextP?.inTable)
       };

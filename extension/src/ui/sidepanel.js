@@ -9,7 +9,9 @@ import {
   PAGE_LAYOUT_RULES,
   NUMBERING_POSITION_RULES,
   WORD_SETUP_RULES,
-  RULE_CATEGORY_LABELS
+  RULE_CATEGORY_LABELS,
+  DEFAULT_GENERAL_CONFIG,
+  getGeneralConfig
 } from "../shared/rules.js";
 import { parseDocx, applyFixesToDocx } from "../shared/docx-adapter.js";
 import { parseGoogleDocJson, compileBatchUpdateRequests } from "../shared/gdocs-api-adapter.js";
@@ -108,12 +110,78 @@ async function loadSavedState() {
   $("oauthClientIdInput").value = state.settings.oauthClientId || "";
   $("manualTokenInput").value = state.settings.accessToken || "";
 
+  syncGeneralConfigToUI();
+
   try {
     const res = await sendBg({ type: "GET_OAUTH_REDIRECT_URI" });
     $("oauthRedirectInput").value = res.redirectUri || "";
   } catch {
     $("oauthRedirectInput").value = "";
   }
+}
+
+function syncGeneralConfigToUI() {
+  const g = getGeneralConfig(state.customRules);
+  $("skipFirstPageCheck").checked = Boolean(g.skipFirstPage);
+  $("cfgDefaultFont").value = g.defaultFont;
+  $("cfgBodySize").value = g.defaultBodySizePt;
+  $("cfgDefaultColorPicker").value = g.defaultColor;
+  $("cfgDefaultColorHex").value = g.defaultColor;
+  $("cfgFigMode").value = g.figureNumberMode;
+  $("cfgSizeTitle").value = g.headingSizes.report_title;
+  $("cfgSizeChapter").value = g.headingSizes.chapter_title;
+  $("cfgSizeH1").value = g.headingSizes.heading_1;
+  $("cfgSizeH2").value = g.headingSizes.heading_2;
+  $("cfgSizeH3").value = g.headingSizes.heading_3;
+  $("cfgSizeH4").value = g.headingSizes.heading_4;
+  $("cfgSizeH5").value = g.headingSizes.heading_5;
+  $("cfgSizeH6").value = g.headingSizes.heading_6;
+  $("cfgImgAlign").value = g.imageAlignment;
+  $("cfgImgBefore").value = g.imageBeforePt;
+  $("cfgImgAfter").value = g.imageAfterPt;
+  $("cfgDisallowImgHeading").checked = Boolean(g.disallowImageInHeading);
+  $("cfgRequireFigCap").checked = Boolean(g.requireFigureCaption);
+  $("cfgCheckPageNum").checked = Boolean(g.checkPageNumber);
+  $("cfgPageNumAlign").value = g.pageNumberAlign;
+  $("cfgPageNumSize").value = g.pageNumberSizePt;
+}
+
+function readGeneralConfigFromUI() {
+  return {
+    skipFirstPage: $("skipFirstPageCheck").checked,
+    defaultFont: $("cfgDefaultFont").value.trim() || DEFAULT_GENERAL_CONFIG.defaultFont,
+    defaultBodySizePt: Number($("cfgBodySize").value) || DEFAULT_GENERAL_CONFIG.defaultBodySizePt,
+    defaultColor: ($("cfgDefaultColorHex").value.trim() || "#000000").toUpperCase(),
+    figureNumberMode: $("cfgFigMode").value,
+    headingSizes: {
+      report_title: Number($("cfgSizeTitle").value) || 24,
+      subtitle: DEFAULT_GENERAL_CONFIG.headingSizes.subtitle,
+      chapter_title: Number($("cfgSizeChapter").value) || 18,
+      heading_1: Number($("cfgSizeH1").value) || 16,
+      heading_2: Number($("cfgSizeH2").value) || 14,
+      heading_3: Number($("cfgSizeH3").value) || 13,
+      heading_4: Number($("cfgSizeH4").value) || 13,
+      heading_5: Number($("cfgSizeH5").value) || 12,
+      heading_6: Number($("cfgSizeH6").value) || 12
+    },
+    imageAlignment: $("cfgImgAlign").value,
+    imageBeforePt: Number($("cfgImgBefore").value) || 0,
+    imageAfterPt: Number($("cfgImgAfter").value) || 0,
+    disallowImageInHeading: $("cfgDisallowImgHeading").checked,
+    requireFigureCaption: $("cfgRequireFigCap").checked,
+    checkPageNumber: $("cfgCheckPageNum").checked,
+    pageNumberAlign: $("cfgPageNumAlign").value,
+    pageNumberSizePt: Number($("cfgPageNumSize").value) || 12
+  };
+}
+
+async function saveGeneralConfig() {
+  const nextRules = {
+    ...(state.customRules || {}),
+    general: readGeneralConfigFromUI()
+  };
+  state.customRules = nextRules;
+  await chrome.storage.local.set({ docformatCustomRules: nextRules });
 }
 
 async function saveSettings(partial) {
@@ -222,6 +290,7 @@ async function runAudit(customScope = null) {
     } else {
       result = auditDocument(docModel, {
         scope: "full",
+        skipFirstPage: $("skipFirstPageCheck").checked,
         customRules: state.customRules
       });
     }
@@ -790,7 +859,30 @@ function wireEvents() {
     await runAudit({ scope: "section", startIndex, endIndex });
   });
 
-  // Rules tabs
+  // Rules tabs & General Config
+  $("skipFirstPageCheck").addEventListener("change", saveGeneralConfig);
+  $("cfgDefaultColorPicker").addEventListener("input", (e) => {
+    $("cfgDefaultColorHex").value = e.target.value.toUpperCase();
+  });
+  $("cfgDefaultColorHex").addEventListener("input", (e) => {
+    if (/^#[0-9a-f]{6}$/i.test(e.target.value.trim())) {
+      $("cfgDefaultColorPicker").value = e.target.value.trim();
+    }
+  });
+  $("btnSaveGeneralCfg").addEventListener("click", async () => {
+    await saveGeneralConfig();
+    showBanner("Đã lưu cấu hình chung! Bấm 'Quét định dạng ngay' để áp dụng.", "ok");
+    document.querySelector('.tab[data-tab="audit"]').click();
+  });
+  $("btnResetGeneralCfg").addEventListener("click", async () => {
+    const nextRules = { ...(state.customRules || {}) };
+    delete nextRules.general;
+    state.customRules = nextRules;
+    await chrome.storage.local.set({ docformatCustomRules: nextRules });
+    syncGeneralConfigToUI();
+    showBanner("Đã khôi phục cấu hình chung về mặc định.", "info");
+  });
+
   document.querySelectorAll(".rule-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
       document.querySelectorAll(".rule-pill").forEach((p) => p.classList.remove("active"));

@@ -1,0 +1,168 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { auditDocument } from "../extension/src/shared/checker.js";
+import { RULE_CATEGORIES } from "../extension/src/shared/rules.js";
+
+test("skipFirstPage ignores cover page errors while still auditing page 2+", () => {
+  const doc = {
+    sourceType: "docx",
+    title: "Cover Skip Test",
+    paragraphs: [
+      {
+        index: 0,
+        pageNumber: 1,
+        text: "TRANG BÌA ĐỒ ÁN",
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        font: "Comic Sans MS",
+        sizePt: 28,
+        bold: true,
+        color: "#FF0000",
+        alignment: "Center",
+        lineSpacing: 1.0,
+        beforePt: 0,
+        afterPt: 0,
+        runs: [{ text: "TRANG BÌA ĐỒ ÁN", font: "Comic Sans MS", sizePt: 28, bold: true, color: "#FF0000" }]
+      },
+      {
+        index: 1,
+        pageNumber: 2,
+        text: "1. Introduction",
+        styleId: "Heading1",
+        namedStyleType: "HEADING_1",
+        font: "Arial", // should still be caught on page 2
+        sizePt: 16,
+        bold: true,
+        color: "#000000",
+        alignment: "Left",
+        lineSpacing: 1.5,
+        beforePt: 12,
+        afterPt: 6,
+        runs: [{ text: "1. Introduction", font: "Arial", sizePt: 16, bold: true, color: "#000000" }]
+      }
+    ],
+    tables: [],
+    layout: null,
+    settings: {}
+  };
+
+  const withFirstPage = auditDocument(doc, { scope: "full", skipFirstPage: false });
+  assert.ok(withFirstPage.issues.some((i) => i.paragraphIndex === 0));
+
+  const withoutFirstPage = auditDocument(doc, { scope: "full", skipFirstPage: true });
+  assert.ok(withoutFirstPage.issues.every((i) => i.paragraphIndex !== 0));
+  assert.ok(withoutFirstPage.issues.some((i) => i.paragraphIndex === 1 && i.category === RULE_CATEGORIES.FONT_FAMILY));
+});
+
+test("Sequential figureNumberMode enforces strictly increasing figure numbers top-to-bottom & image formatting", () => {
+  const doc = {
+    sourceType: "docx",
+    title: "Config Test",
+    paragraphs: [
+      {
+        index: 0,
+        pageNumber: 2,
+        text: "CHAPTER 1: INTRO",
+        styleId: "Heading1",
+        namedStyleType: "HEADING_1",
+        font: "Arial",
+        sizePt: 18,
+        bold: true,
+        uppercase: true,
+        color: "#112233",
+        alignment: "Center",
+        lineSpacing: 1.5,
+        beforePt: 18,
+        afterPt: 12,
+        runs: [{ text: "CHAPTER 1: INTRO", font: "Arial", sizePt: 18, bold: true, color: "#112233" }]
+      },
+      {
+        index: 1,
+        pageNumber: 2,
+        text: "",
+        hasImage: true,
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        alignment: "Left", // mismatch against imageAlignment: Center
+        lineSpacing: 1.0,
+        beforePt: 6,
+        afterPt: 6,
+        runs: []
+      },
+      {
+        index: 2,
+        pageNumber: 2,
+        text: "Figure 1. First diagram",
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        font: "Arial",
+        sizePt: 12,
+        bold: true,
+        color: "#112233",
+        alignment: "Center",
+        lineSpacing: 1.0,
+        beforePt: 6,
+        afterPt: 6,
+        runs: [{ text: "Figure 1.", font: "Arial", sizePt: 12, bold: true, color: "#112233" }]
+      },
+      {
+        index: 3,
+        pageNumber: 2,
+        text: "CHAPTER 2: DESIGN",
+        styleId: "Heading1",
+        namedStyleType: "HEADING_1",
+        font: "Arial",
+        sizePt: 18,
+        bold: true,
+        uppercase: true,
+        color: "#112233",
+        alignment: "Center",
+        lineSpacing: 1.5,
+        beforePt: 18,
+        afterPt: 12,
+        runs: [{ text: "CHAPTER 2: DESIGN", font: "Arial", sizePt: 18, bold: true, color: "#112233" }]
+      },
+      {
+        index: 4,
+        pageNumber: 2,
+        text: "Figure 1. Reset by mistake instead of 2",
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        font: "Arial",
+        sizePt: 12,
+        bold: true,
+        color: "#112233",
+        alignment: "Center",
+        lineSpacing: 1.0,
+        beforePt: 6,
+        afterPt: 6,
+        runs: [{ text: "Figure 1.", font: "Arial", sizePt: 12, bold: true, color: "#112233" }]
+      }
+    ],
+    tables: [],
+    layout: null,
+    footerInfo: { hasFooter: true, hasPageNumber: false },
+    settings: {}
+  };
+
+  const customRules = {
+    general: {
+      defaultFont: "Arial",
+      defaultColor: "#112233",
+      figureNumberMode: "sequential",
+      imageAlignment: "Center",
+      checkPageNumber: true
+    }
+  };
+
+  const report = auditDocument(doc, { scope: "full", customRules });
+  // Should NOT complain about Arial or #112233
+  assert.ok(!report.issues.some((i) => i.category === RULE_CATEGORIES.FONT_FAMILY));
+  assert.ok(!report.issues.some((i) => i.category === RULE_CATEGORIES.FONT_COLOR));
+  // Should catch Left-aligned image, Figure 1 instead of Figure 2., and missing Page Number
+  assert.ok(report.issues.some((i) => i.paragraphIndex === 1 && i.category === RULE_CATEGORIES.ALIGNMENT));
+  const figErr = report.issues.find((i) => i.paragraphIndex === 4 && i.category === RULE_CATEGORIES.FIGURE_NUMBERING);
+  assert.ok(figErr);
+  assert.equal(figErr.expectedValue, "Figure 2.");
+  assert.ok(report.issues.some((i) => i.componentId === "page_number"));
+});

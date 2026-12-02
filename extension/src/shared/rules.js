@@ -220,10 +220,72 @@ const SPACING_ALIAS = {
   equation_number: "equation"
 };
 
+export const DEFAULT_GENERAL_CONFIG = {
+  skipFirstPage: false,
+  defaultFont: "Times New Roman",
+  defaultBodySizePt: 13,
+  defaultColor: "#000000",
+  headingSizes: {
+    report_title: 24,
+    subtitle: 18,
+    chapter_title: 18,
+    heading_1: 16,
+    heading_2: 14,
+    heading_3: 13,
+    heading_4: 13,
+    heading_5: 12,
+    heading_6: 12
+  },
+  figureNumberMode: "by_chapter", // "by_chapter" | "sequential"
+  imageAlignment: "Center", // "Center" | "Left" | "Right" | "Any"
+  imageBeforePt: 6,
+  imageAfterPt: 6,
+  disallowImageInHeading: true,
+  requireFigureCaption: false,
+  checkPageNumber: true,
+  pageNumberAlign: "Center",
+  pageNumberSizePt: 12
+};
+
+export function getGeneralConfig(customRules = null) {
+  const g = customRules?.general || {};
+  return {
+    ...DEFAULT_GENERAL_CONFIG,
+    ...g,
+    headingSizes: {
+      ...DEFAULT_GENERAL_CONFIG.headingSizes,
+      ...(g.headingSizes || {})
+    }
+  };
+}
+
 export function getComponentRule(componentId, customRules = null) {
   const base = COMPONENT_BY_ID.get(componentId) || COMPONENT_BY_ID.get("body_text");
+  const general = getGeneralConfig(customRules);
+  const derived = { ...base };
+
+  // Apply general default font (except specialized Equation / Code fonts)
+  if (general.defaultFont && componentId !== "equation" && componentId !== "inline_code" && componentId !== "code_block") {
+    derived.font = general.defaultFont;
+  }
+
+  // Apply general heading sizes
+  if (general.headingSizes?.[componentId] !== undefined) {
+    derived.sizePt = Number(general.headingSizes[componentId]);
+  } else if (
+    general.defaultBodySizePt &&
+    ["body_text", "bullet_list", "numbered_list", "abstract_content", "toc_content", "list_of_figures", "list_of_tables", "list_of_abbreviations", "keywords_label", "keywords_content", "citation", "hyperlink"].includes(componentId)
+  ) {
+    derived.sizePt = Number(general.defaultBodySizePt);
+  }
+
+  if (componentId === "page_number") {
+    derived.alignment = general.pageNumberAlign || base.alignment;
+    derived.sizePt = Number(general.pageNumberSizePt || base.sizePt);
+  }
+
   const override = customRules?.components?.[componentId];
-  return override ? { ...base, ...override } : base;
+  return override ? { ...derived, ...override } : derived;
 }
 
 export function getSpacingRule(componentId, customRules = null) {
