@@ -1095,61 +1095,61 @@ export function auditDocument(docModel, options = {}) {
         );
       }
     }
+  }
 
-    // --- Page Number Checks (Footer) ---
-    if (general.checkPageNumber && docModel.footerInfo) {
-      const fi = docModel.footerInfo;
-      if (!fi.hasPageNumber) {
+  // --- Page Number Checks (Footer) ---
+  if (scope === "full" && general.checkPageNumber && docModel.footerInfo) {
+    const fi = docModel.footerInfo;
+    if (!fi.hasPageNumber) {
+      issues.push(
+        createIssue({
+          id: nextId("pgnum_miss"),
+          category: RULE_CATEGORIES.PAGE_LAYOUT,
+          severity: "warning",
+          paragraphIndex: null,
+          componentId: "page_number",
+          title: "Tài liệu chưa đánh số trang (Page Number) ở Footer",
+          description: `Quy chuẩn yêu cầu đánh số trang ở Footer (${general.pageNumberAlign}, ${general.pageNumberSizePt} pt).`,
+          currentValue: "Không có số trang",
+          expectedValue: `${general.pageNumberAlign}, ${general.pageNumberSizePt} pt`,
+          snippet: "Footer / Số trang",
+          fixable: false
+        })
+      );
+    } else {
+      if (general.pageNumberAlign && fi.alignment && fi.alignment !== general.pageNumberAlign) {
         issues.push(
           createIssue({
-            id: nextId("pgnum_miss"),
-            category: RULE_CATEGORIES.PAGE_LAYOUT,
+            id: nextId("pgnum_align"),
+            category: RULE_CATEGORIES.ALIGNMENT,
             severity: "warning",
             paragraphIndex: null,
             componentId: "page_number",
-            title: "Tài liệu chưa đánh số trang (Page Number) ở Footer",
-            description: `Quy chuẩn yêu cầu đánh số trang ở Footer (${general.pageNumberAlign}, ${general.pageNumberSizePt} pt).`,
-            currentValue: "Không có số trang",
-            expectedValue: `${general.pageNumberAlign}, ${general.pageNumberSizePt} pt`,
+            title: "Sai căn lề số trang (Page Number)",
+            description: `Số trang trong Footer cần căn ${general.pageNumberAlign}.`,
+            currentValue: fi.alignment,
+            expectedValue: general.pageNumberAlign,
             snippet: "Footer / Số trang",
             fixable: false
           })
         );
-      } else {
-        if (general.pageNumberAlign && fi.alignment && fi.alignment !== general.pageNumberAlign) {
-          issues.push(
-            createIssue({
-              id: nextId("pgnum_align"),
-              category: RULE_CATEGORIES.ALIGNMENT,
-              severity: "warning",
-              paragraphIndex: null,
-              componentId: "page_number",
-              title: "Sai căn lề số trang (Page Number)",
-              description: `Số trang trong Footer cần căn ${general.pageNumberAlign}.`,
-              currentValue: fi.alignment,
-              expectedValue: general.pageNumberAlign,
-              snippet: "Footer / Số trang",
-              fixable: false
-            })
-          );
-        }
-        if (fi.sizePt && !approxEqual(fi.sizePt, Number(general.pageNumberSizePt), 0.25)) {
-          issues.push(
-            createIssue({
-              id: nextId("pgnum_size"),
-              category: RULE_CATEGORIES.FONT_SIZE,
-              severity: "warning",
-              paragraphIndex: null,
-              componentId: "page_number",
-              title: "Sai cỡ chữ số trang (Page Number)",
-              description: `Số trang trong Footer cần size ${general.pageNumberSizePt} pt.`,
-              currentValue: `${fi.sizePt} pt`,
-              expectedValue: `${general.pageNumberSizePt} pt`,
-              snippet: "Footer / Số trang",
-              fixable: false
-            })
-          );
-        }
+      }
+      if (fi.sizePt && !approxEqual(fi.sizePt, Number(general.pageNumberSizePt), 0.25)) {
+        issues.push(
+          createIssue({
+            id: nextId("pgnum_size"),
+            category: RULE_CATEGORIES.FONT_SIZE,
+            severity: "warning",
+            paragraphIndex: null,
+            componentId: "page_number",
+            title: "Sai cỡ chữ số trang (Page Number)",
+            description: `Số trang trong Footer cần size ${general.pageNumberSizePt} pt.`,
+            currentValue: `${fi.sizePt} pt`,
+            expectedValue: `${general.pageNumberSizePt} pt`,
+            snippet: "Footer / Số trang",
+            fixable: false
+          })
+        );
       }
     }
   }
