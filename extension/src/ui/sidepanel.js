@@ -34,6 +34,7 @@ const state = {
   uploadedDocxName: null,
   customRules: null,
   ignoredKeys: new Set(),
+  quickFilter: "all",
   settings: {
     fixMode: "auto",
     appsScriptUrl: "",
@@ -329,6 +330,7 @@ async function saveIgnoredKeys() {
 function renderAuditResult(result) {
   $("summaryCard").classList.remove("hidden");
   $("filterBar").classList.remove("hidden");
+  $("quickFilterPills").classList.remove("hidden");
   $("secondaryExportBar").classList.remove("hidden");
 
   const activeIssues = getActiveIssues(result);
@@ -340,6 +342,13 @@ function renderAuditResult(result) {
   $("statWarn").textContent = summary.warning;
   $("statInfo").textContent = summary.info;
   $("statFixable").textContent = summary.fixable;
+
+  $("qCountImgCap").textContent = activeIssues.filter((i) => i.category === "image_missing_caption").length;
+  $("qCountImgHead").textContent = activeIssues.filter((i) => i.category === "image_in_heading").length;
+  $("qCountEmDash").textContent = activeIssues.filter((i) => i.category === "ai_em_dash").length;
+  $("qCountHeading").textContent = activeIssues.filter(
+    (i) => i.category === "heading_hierarchy" || i.category === "missing_style"
+  ).length;
 
   $("ignoredCountLabel").textContent = ignoredCount;
   $("ignoredBar").classList.toggle("hidden", ignoredCount === 0);
@@ -394,6 +403,11 @@ function renderFilteredIssues() {
   const filtered = result.issues.filter((iss) => {
     const isIgnored = state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss));
     if (!showIgnored && isIgnored) return false;
+    if (state.quickFilter === "heading") {
+      if (iss.category !== "heading_hierarchy" && iss.category !== "missing_style") return false;
+    } else if (state.quickFilter !== "all" && iss.category !== state.quickFilter) {
+      return false;
+    }
     if (cat !== "all" && iss.category !== cat) return false;
     if (onlyFix && !iss.fixable) return false;
     if (query) {
@@ -451,8 +465,8 @@ function renderFilteredIssues() {
             ${iss.snippet ? `<div class="snippet">${escapeHtml(iss.snippet)}</div>` : ""}
             <div class="issue-actions">
               ${
-                (iss.locateText || iss.snippet) && state.activeTabInfo?.isGoogleDoc
-                  ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.locateText || iss.snippet)}">🎯 Nhảy tới đoạn</button>`
+                (iss.locateText || iss.snippet || iss.scrollRatio !== null) && state.activeTabInfo?.isGoogleDoc
+                  ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.locateText || iss.snippet)}" data-scroll-ratio="${iss.scrollRatio ?? ""}">🎯 Nhảy tới đoạn</button>`
                   : ""
               }
               <button class="btn-xs btn-toggle-ignore" data-issue-id="${escapeHtml(iss.id)}">${isIgnored ? "↩ Khôi phục" : "🙈 Bỏ qua"}</button>
@@ -514,8 +528,8 @@ function renderFilteredIssues() {
           </div>
           <div class="issue-actions">
             ${
-              (grp.locateText || grp.snippet) && state.activeTabInfo?.isGoogleDoc
-                ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(grp.locateText || grp.snippet)}">🎯 Nhảy tới đoạn</button>`
+              (grp.locateText || grp.snippet || grp.scrollRatio !== null) && state.activeTabInfo?.isGoogleDoc
+                ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(grp.locateText || grp.snippet)}" data-scroll-ratio="${grp.scrollRatio ?? ""}">🎯 Nhảy tới đoạn</button>`
                 : ""
             }
             <button class="btn-xs btn-ignore-group" data-issue-ids="${escapeHtml(groupIssueIds)}">${allIgnored ? "↩ Khôi phục nhóm" : "🙈 Bỏ qua tất cả"}</button>
@@ -554,8 +568,8 @@ function renderOutline(outline = []) {
           </div>
           <div class="btn-group-xs">
             ${
-              item.locateText && state.activeTabInfo?.isGoogleDoc
-                ? `<button class="btn-xs btn-locate-outline" data-snippet="${escapeHtml(item.locateText)}">🎯 Nhảy tới</button>`
+              (item.locateText || item.scrollRatio !== undefined) && state.activeTabInfo?.isGoogleDoc
+                ? `<button class="btn-xs btn-locate-outline" data-snippet="${escapeHtml(item.locateText || "")}" data-scroll-ratio="${item.scrollRatio ?? ""}">🎯 Nhảy tới</button>`
                 : ""
             }
             <button class="btn-xs btn-scan-section" data-start="${item.paragraphIndex}" data-end="${endIdx}">Quét mục</button>
@@ -868,6 +882,14 @@ function wireEvents() {
   $("issueSearchInput").addEventListener("input", renderFilteredIssues);
   $("onlyFixableCheck").addEventListener("change", renderFilteredIssues);
   $("showIgnoredCheck").addEventListener("change", renderFilteredIssues);
+  document.querySelectorAll(".quick-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(".quick-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      state.quickFilter = pill.dataset.qcat || "all";
+      renderFilteredIssues();
+    });
+  });
   $("btnClearIgnored").addEventListener("click", async () => {
     const docKey = getCurrentDocKey();
     for (const k of Array.from(state.ignoredKeys)) {
@@ -898,12 +920,20 @@ function wireEvents() {
     const locateBtn = e.target.closest(".btn-locate");
     if (locateBtn) {
       try {
-        const res = await sendBg({ type: "LOCATE_IN_GDOCS", snippet: locateBtn.dataset.snippet });
+        const rawRatio = locateBtn.dataset.scrollRatio;
+        const scrollRatio = rawRatio !== "" && rawRatio !== undefined ? Number(rawRatio) : null;
+        const res = await sendBg({
+          type: "LOCATE_IN_GDOCS",
+          snippet: locateBtn.dataset.snippet,
+          scrollRatio
+        });
         showBanner(
           res.jumped
             ? "Đã tự động nhảy tới đoạn lỗi trong Google Docs!"
+            : res.scrolled
+            ? "Đã cuộn tới vùng lỗi & copy đoạn tìm kiếm (nhấn Ctrl+F → Ctrl+V để tô sáng chính xác)."
             : "Đã copy đoạn lỗi — nhấn Ctrl+F rồi Ctrl+V trong Google Docs để nhảy tới.",
-          res.jumped ? "ok" : "info"
+          res.jumped || res.scrolled ? "ok" : "info"
         );
       } catch (err) {
         showBanner(err.message, "err");
@@ -947,7 +977,13 @@ function wireEvents() {
     const locateBtn = e.target.closest(".btn-locate-outline");
     if (locateBtn) {
       try {
-        await sendBg({ type: "LOCATE_IN_GDOCS", snippet: locateBtn.dataset.snippet });
+        const rawRatio = locateBtn.dataset.scrollRatio;
+        const scrollRatio = rawRatio !== "" && rawRatio !== undefined ? Number(rawRatio) : null;
+        await sendBg({
+          type: "LOCATE_IN_GDOCS",
+          snippet: locateBtn.dataset.snippet,
+          scrollRatio
+        });
       } catch (err) {
         showBanner(err.message, "err");
       }

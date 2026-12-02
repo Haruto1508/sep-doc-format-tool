@@ -199,3 +199,60 @@ test("Sequential figureNumberMode enforces strictly increasing figure numbers to
   assert.equal(figErr.expectedValue, "Figure 2.");
   assert.ok(report.issues.some((i) => i.componentId === "page_number"));
 });
+
+test("Detects images missing Figure Number & Caption name (IMAGE_MISSING_CAPTION) and attaches scrollRatio", () => {
+  const doc = {
+    sourceType: "docx",
+    title: "Image Caption Test",
+    paragraphs: [
+      {
+        index: 0,
+        text: "Some context before image.",
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        font: "Times New Roman",
+        sizePt: 13,
+        color: "#000000",
+        alignment: "Justify",
+        lineSpacing: 1.5,
+        beforePt: 0,
+        afterPt: 6,
+        runs: [{ text: "Some context before image.", font: "Times New Roman", sizePt: 13, color: "#000000" }]
+      },
+      {
+        index: 1,
+        text: "",
+        hasImage: true,
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        alignment: "Center",
+        lineSpacing: 1.0,
+        beforePt: 6,
+        afterPt: 6,
+        runs: []
+      },
+      {
+        index: 2,
+        text: "Regular body text instead of Figure caption.",
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        font: "Times New Roman",
+        sizePt: 13,
+        color: "#000000",
+        alignment: "Justify",
+        lineSpacing: 1.5,
+        beforePt: 0,
+        afterPt: 6,
+        runs: [{ text: "Regular body text instead of Figure caption.", font: "Times New Roman", sizePt: 13, color: "#000000" }]
+      }
+    ],
+    tables: [],
+    layout: null,
+    settings: {}
+  };
+
+  const report = auditDocument(doc, { scope: "full" });
+  const missingCap = report.issues.find((i) => i.category === RULE_CATEGORIES.IMAGE_MISSING_CAPTION);
+  assert.ok(missingCap, "Should detect missing Figure Number & Caption below image");
+  assert.equal(missingCap.scrollRatio, 0.5);
+});

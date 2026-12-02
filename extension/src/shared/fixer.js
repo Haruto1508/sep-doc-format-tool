@@ -91,6 +91,7 @@ export function groupIssuesByLocation(issues) {
         severity: iss.severity || "info",
         snippet: iss.snippet || "",
         locateText: iss.locateText || "",
+        scrollRatio: iss.scrollRatio ?? null,
         issues: [],
         fixableCount: 0
       };
@@ -105,6 +106,9 @@ export function groupIssuesByLocation(issues) {
     }
     if (!grp.snippet && iss.snippet) grp.snippet = iss.snippet;
     if (!grp.locateText && iss.locateText) grp.locateText = iss.locateText;
+    if (grp.scrollRatio === null && iss.scrollRatio !== null && iss.scrollRatio !== undefined) {
+      grp.scrollRatio = iss.scrollRatio;
+    }
   }
 
   return groups;

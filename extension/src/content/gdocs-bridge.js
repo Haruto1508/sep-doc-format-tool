@@ -108,30 +108,48 @@
     return null;
   }
 
-  async function jumpToTextInGoogleDocs(rawSnippet) {
+  function scrollGoogleDocsToRatio(scrollRatio) {
+    if (typeof scrollRatio !== "number" || !Number.isFinite(scrollRatio)) return false;
+    const candidates = [
+      document.querySelector(".kix-appview-editor"),
+      document.querySelector(".docs-editor-container"),
+      document.scrollingElement
+    ].filter(Boolean);
+
+    for (const scroller of candidates) {
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      if (maxScroll > 100) {
+        const targetTop = Math.max(0, Math.round(scrollRatio * maxScroll - scroller.clientHeight * 0.22));
+        scroller.scrollTo({ top: targetTop, behavior: "smooth" });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function jumpToTextInGoogleDocs(rawSnippet, scrollRatio = null) {
     const clean = (rawSnippet || "")
       .replace(/^\[Ảnh\]\s*/i, "")
+      .replace(/^\[Hình ảnh sau:\s*"/i, "")
+      .replace(/"…\]$/i, "")
       .replace(/…$/, "")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 50);
 
-    if (!clean) {
-      showToast("Đoạn này là hình ảnh không có chữ để định vị tự động.");
-      return { jumped: false };
-    }
+    const scrolled = scrollGoogleDocsToRatio(scrollRatio);
 
-    if (navigator.clipboard?.writeText) {
+    if (clean && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(clean).catch(() => {});
     }
 
     let findInput = findVisibleInput();
-    if (!findInput) {
-      // Open Google Docs Edit menu -> Find and replace (works in both EN & VI UIs)
+    if (!findInput && clean) {
+      // Try opening Google Docs Edit menu -> Find and replace if available
       const editMenu = document.getElementById("docs-edit-menu");
       if (editMenu) {
         simulateClick(editMenu);
-        await new Promise((r) => setTimeout(r, 150));
+        await new Promise((r) => setTimeout(r, 140));
         const menuItems = document.querySelectorAll(".goog-menuitem");
         for (const item of menuItems) {
           const accel = item.querySelector(".goog-menuitem-accel")?.textContent || "";
@@ -145,12 +163,12 @@
             break;
           }
         }
-        await new Promise((r) => setTimeout(r, 220));
+        await new Promise((r) => setTimeout(r, 200));
         findInput = findVisibleInput();
       }
     }
 
-    if (findInput) {
+    if (findInput && clean) {
       findInput.focus();
       const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       if (nativeSetter) {
@@ -161,7 +179,7 @@
       findInput.dispatchEvent(new Event("input", { bubbles: true }));
       findInput.dispatchEvent(new Event("change", { bubbles: true }));
 
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, 150));
       const nextBtn =
         document.querySelector(".docs-findandreplacedialog-button-next") ||
         document.querySelector(".docs-findbar-next") ||
@@ -181,11 +199,21 @@
         });
       }
       showToast(`Đã nhảy tới đoạn: "${clean.slice(0, 42)}..."`);
-      return { jumped: true };
+      return { jumped: true, scrolled };
     }
 
-    showToast(`Google Docs chặn mở Tìm tự động — đã copy sẵn, nhấn Ctrl+F rồi Ctrl+V để nhảy tới: "${clean.slice(0, 40)}"`);
-    return { jumped: false };
+    if (scrolled) {
+      const pct = Math.round((scrollRatio || 0) * 100);
+      showToast(
+        clean
+          ? `Đã cuộn tới vùng ~${pct}% & copy đoạn tìm kiếm (nhấn Ctrl+F → Ctrl+V để tô sáng chính xác).`
+          : `Đã cuộn tới vùng hình ảnh (~${pct}%).`
+      );
+      return { jumped: false, scrolled: true };
+    }
+
+    showToast(`Đã copy đoạn cần tìm — nhấn Ctrl+F rồi Ctrl+V trong Docs: "${clean.slice(0, 40)}"`);
+    return { jumped: false, scrolled: false };
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -202,7 +230,7 @@
       }
 
       if (msg.type === "LOCATE_SNIPPET") {
-        const res = await jumpToTextInGoogleDocs(msg.snippet);
+        const res = await jumpToTextInGoogleDocs(msg.snippet, msg.scrollRatio ?? null);
         sendResponse({ ok: true, ...res });
         return;
       }

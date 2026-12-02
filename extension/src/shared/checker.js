@@ -44,6 +44,7 @@ function createIssue({
   expectedValue,
   snippet,
   locateText = "",
+  scrollRatio = null,
   fixable = false,
   fixLabel = "Sửa lỗi này",
   fixActions = []
@@ -61,6 +62,7 @@ function createIssue({
     expectedValue: String(expectedValue ?? "—"),
     snippet: snippet ?? "",
     locateText: locateText || (snippet ?? "").replace(/…$/, "").trim(),
+    scrollRatio,
     fixable: fixable && fixActions.length > 0,
     fixLabel,
     fixActions
@@ -320,18 +322,27 @@ export function auditDocument(docModel, options = {}) {
             }
           }
           if (!nextNonEmpty || nextNonEmpty.componentId !== "figure_caption") {
+            // Find nearby text context to help locate the image in Google Docs
+            let contextText = "";
+            for (let k = i - 1; k >= 0; k--) {
+              if ((classified[k].text || "").trim().length > 4) {
+                contextText = classified[k].text.trim().slice(0, 45);
+                break;
+              }
+            }
             issues.push(
               createIssue({
                 id: nextId("img_nocap"),
-                category: RULE_CATEGORIES.FIGURE_NUMBERING,
+                category: RULE_CATEGORIES.IMAGE_MISSING_CAPTION,
                 severity: "warning",
                 paragraphIndex: p.index,
                 componentId: "image_only",
-                title: "Hình ảnh thiếu Figure Caption phía dưới",
-                description: "Cấu hình yêu cầu mỗi hình ảnh phải có dòng chú thích Figure bên dưới.",
-                currentValue: "Không có Caption",
-                expectedValue: "Figure X.Y. ...",
-                snippet: "[Hình ảnh]",
+                title: "Ảnh thiếu phần đánh dấu số ảnh và tên ảnh (Figure)",
+                description: "Dưới hình ảnh phải có dòng đánh số và tên ảnh (ví dụ: Figure 1.1. Tên hình ảnh).",
+                currentValue: "Không có Figure Number & Caption",
+                expectedValue: "Figure X.Y. Tên ảnh",
+                snippet: contextText ? `[Hình ảnh sau: "${contextText}…"]` : "[Hình ảnh]",
+                locateText: contextText,
                 fixable: false
               })
             );
@@ -437,6 +448,24 @@ export function auditDocument(docModel, options = {}) {
             description: "Theo quy chuẩn, Figure Number & Caption phải nằm DƯỚI hình ảnh.",
             currentValue: "Trên hình",
             expectedValue: "Dưới hình",
+            snippet: previewText(p.text),
+            fixable: false
+          })
+        );
+      }
+
+      if (general.requireFigureCaption && !(p.figureMeta.captionText || "").trim() && inScope(p.index, p)) {
+        issues.push(
+          createIssue({
+            id: nextId("fig_noname"),
+            category: RULE_CATEGORIES.IMAGE_MISSING_CAPTION,
+            severity: "warning",
+            paragraphIndex: p.index,
+            componentId: "figure_caption",
+            title: "Đã đánh số ảnh nhưng thiếu tên ảnh (Figure Caption)",
+            description: `Sau "${actualPrefix}" cần ghi tên mô tả nội dung hình ảnh.`,
+            currentValue: actualPrefix,
+            expectedValue: `${expectedPrefix} Tên hình ảnh`,
             snippet: previewText(p.text),
             fixable: false
           })
@@ -1170,6 +1199,16 @@ export function auditDocument(docModel, options = {}) {
         );
       }
     }
+  }
+
+  const totalParas = Math.max(1, classified.length - 1);
+  for (const iss of issues) {
+    if (iss.scrollRatio === null && iss.paragraphIndex !== null && iss.paragraphIndex !== undefined) {
+      iss.scrollRatio = Math.max(0, Math.min(1, iss.paragraphIndex / totalParas));
+    }
+  }
+  for (const item of outline) {
+    item.scrollRatio = Math.max(0, Math.min(1, item.paragraphIndex / totalParas));
   }
 
   const checkedCount = targetIndices
