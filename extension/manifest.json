@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "DocFormat Checker — Academic & Report Format Auditor",
+  "short_name": "DocFormat",
+  "version": "1.0.0",
+  "description": "Kiểm tra & tự động sửa lỗi định dạng báo cáo đồ án trên Google Docs & DOCX (Font, Size, Heading, Figure/Table numbering, Em-dash AI, Layout A4).",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Mở DocFormat Checker",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "src/ui/sidepanel.html"
+  },
+  "options_page": "src/ui/rules-viewer.html",
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "sidePanel",
+    "activeTab",
+    "scripting",
+    "storage",
+    "identity",
+    "clipboardRead",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://docs.google.com/*",
+    "https://docs.googleapis.com/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*",
+    "https://accounts.google.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://docs.google.com/document/*"
+      ],
+      "js": [
+        "src/content/gdocs-bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { auditDocument, auditRawTextSelection } from "../extension/src/shared/checker.js";
+import { RULE_CATEGORIES } from "../extension/src/shared/rules.js";
+
+test("Selection scope ('quét khối check theo nội dung chỉ định') only audits selected paragraphs while keeping chapter context", () => {
+  const docModel = {
+    sourceType: "docx",
+    title: "Selection Test",
+    paragraphs: [
+      {
+        index: 0,
+        text: "CHAPTER 1: INTRO",
+        styleId: "Heading1",
+        namedStyleType: "HEADING_1",
+        font: "Arial", // error outside selection
+        sizePt: 18,
+        bold: true,
+        italic: false,
+        uppercase: true,
+        color: "#000000",
+        alignment: "Center",
+        lineSpacing: 1.5,
+        beforePt: 18,
+        afterPt: 12,
+        runs: [{ text: "CHAPTER 1: INTRO", font: "Arial", sizePt: 18, bold: true, italic: false, color: "#000000" }]
+      },
+      {
+        index: 1,
+        text: "CHAPTER 2: DESIGN",
+        styleId: "Heading1",
+        namedStyleType: "HEADING_1",
+        font: "Times New Roman",
+        sizePt: 18,
+        bold: true,
+        italic: false,
+        uppercase: true,
+        color: "#000000",
+        alignment: "Center",
+        lineSpacing: 1.5,
+        beforePt: 18,
+        afterPt: 12,
+        runs: [{ text: "CHAPTER 2: DESIGN", font: "Times New Roman", sizePt: 18, bold: true, italic: false, color: "#000000" }]
+      },
+      {
+        index: 2,
+        text: "This selected block has an AI em-dash—right here.",
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        font: "Calibri",
+        sizePt: 11,
+        bold: false,
+        italic: false,
+        color: "#000000",
+        alignment: "Left",
+        lineSpacing: 1.5,
+        beforePt: 0,
+        afterPt: 6,
+        runs: [{ text: "This selected block has an AI em-dash—right here.", font: "Calibri", sizePt: 11, bold: false, italic: false, color: "#000000" }]
+      },
+      {
+        index: 3,
+        text: "Figure 1.1. Architecture inside Chapter 2",
+        styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT",
+        font: "Times New Roman",
+        sizePt: 12,
+        bold: true,
+        italic: false,
+        color: "#000000",
+        alignment: "Center",
+        lineSpacing: 1.0,
+        beforePt: 6,
+        afterPt: 6,
+        runs: [{ text: "Figure 1.1.", font: "Times New Roman", sizePt: 12, bold: true, italic: false, color: "#000000" }]
+      }
+    ],
+    tables: [],
+    layout: null,
+    settings: {}
+  };
+
+  const result = auditDocument(docModel, {
+    scope: "selection",
+    selectionText: "This selected block has an AI em-dash—right here.\nFigure 1.1. Architecture inside Chapter 2"
+  });
+
+  assert.equal(result.checkedParagraphCount, 2);
+  // Paragraph 0 (Chapter 1 Arial) must NOT appear in issues
+  assert.ok(result.issues.every((i) => i.paragraphIndex === 2 || i.paragraphIndex === 3));
+  // Paragraph 3 inside Chapter 2 must expect Figure 2.1.
+  const figErr = result.issues.find((i) => i.category === RULE_CATEGORIES.FIGURE_NUMBERING);
+  assert.ok(figErr, "Should detect wrong chapter figure number inside selected block");
+  assert.equal(figErr.expectedValue, "Figure 2.1.");
+});
+
+test("Raw text selection audit detects em-dash and heading numbering issues without an open doc", () => {
+  const raw = "1.1. Missing style heading\nSome AI text—with em dash.";
+  const res = auditRawTextSelection(raw);
+  const cats = new Set(res.issues.map((i) => i.category));
+  assert.ok(cats.has(RULE_CATEGORIES.STYLE_MISSING));
+  assert.ok(cats.has(RULE_CATEGORIES.AI_EM_DASH));
+});

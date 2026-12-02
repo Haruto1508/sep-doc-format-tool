@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocFormat Checker — Bảng Quy Chuẩn &amp; Tùy Chỉnh</title>
+  <style>
+    body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 22px; }
+    .sub { color: #64748b; font-size: 13px; margin-top: 4px; }
+    .actions { display: flex; gap: 8px; }
+    button { border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; border: 1px solid #cbd5e1; background: #fff; }
+    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 18px; overflow-x: auto; }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f1f5f9; font-weight: 700; }
+    input[type="text"], input[type="number"], select { padding: 4px 7px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px; }
+    .status { font-size: 13px; color: #059669; font-weight: 600; }
+    .bug-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+    .bug-card { border: 1px solid #e2e8f0; border-left: 4px solid #2563eb; border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Bảng Quy Chuẩn Định Dạng Báo Cáo Đồ Án</h1>
+        <div class="sub">Chỉnh sửa trực tiếp Size / Font / Lề nếu trường/bộ môn có template riêng (lưu cục bộ cho Extension).</div>
+      </div>
+      <div class="actions">
+        <span id="saveStatus" class="status"></span>
+        <button id="btnResetDefaults">Khôi phục mặc định</button>
+        <button id="btnSaveRules" class="primary">Lưu tùy chỉnh</button>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>7 Lỗi Trọng Tâm Được Kiểm Tra &amp; Sửa Tự Động</h2>
+      <div class="bug-grid">
+        <div class="bug-card"><strong>1. Thiếu format loại văn bản</strong><br />Phát hiện tiêu đề hoặc đoạn văn chưa gán đúng Heading/Normal Style.</div>
+        <div class="bug-card"><strong>2. Gạch dài AI ("—")</strong><br />Quét và thay thế dấu em-dash "—" do AI sinh ra bằng dấu trừ "-".</div>
+        <div class="bug-card"><strong>3. Ảnh bị format thành Tiêu đề</strong><br />Phát hiện ảnh dán vào đoạn mang style Heading/Title và trả về Normal.</div>
+        <div class="bug-card"><strong>4. Sai số thứ tự Figure / Table</strong><br />Kiểm tra tính liên tục theo chương (Figure 1.1., 1.2., 2.1.) và vị trí trên/dưới.</div>
+        <div class="bug-card"><strong>5. Sai cấp độ Tiêu đề</strong><br />Phát hiện mục 1.1 dùng nhầm Heading 1 thay vì Heading 2 hoặc nhảy cấp.</div>
+        <div class="bug-card"><strong>6. Sai Font chữ</strong><br />Kiểm tra Times New Roman, Cambria Math (Equation), Consolas (Code).</div>
+        <div class="bug-card"><strong>7. Sai cỡ chữ (Size pt)</strong><br />Đối chiếu từng thành phần (Title 24pt, Chapter 18pt, H1 16pt, H2 14pt, Body 13pt...).</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>1. Font chữ, kích thước, kiểu chữ và căn lề (47 thành phần — có thể tùy chỉnh)</h2>
+      <table id="tblComponents">
+        <thead>
+          <tr><th>STT</th><th>Thành phần</th><th>Font</th><th>Size (pt)</th><th>Kiểu chữ</th><th>Căn lề</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>2. Khoảng cách dòng và đoạn văn (25 thành phần)</h2>
+      <table id="tblSpacing">
+        <thead>
+          <tr><th>Thành phần</th><th>Line Spacing</th><th>Before (pt)</th><th>After (pt)</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>3. Quy chuẩn bố cục trang (A4 &amp; Lề)</h2>
+      <table id="tblLayout">
+        <thead><tr><th>Thuộc tính</th><th>Giá trị quy chuẩn</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>4. Quy chuẩn đánh số và vị trí</h2>
+      <table id="tblNumbering">
+        <thead><tr><th>Thành phần</th><th>Định dạng mẫu</th><th>Vị trí</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>5. Quy chuẩn thiết lập Microsoft Word / Docs</h2>
+      <table id="tblWordSetup">
+        <thead><tr><th>Thuộc tính</th><th>Thiết lập</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <script type="module" src="rules-viewer.js"></script>
+</body>
+</html>

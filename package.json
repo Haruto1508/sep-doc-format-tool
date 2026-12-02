@@ -1,0 +1,9 @@
+{
+  "name": "doc-format-tool",
+  "version": "1.0.0",
+  "description": "Cross-browser extension (Chrome, Edge, Brave, Opera) & Apps Script for auditing and auto-fixing Google Docs and DOCX academic/project report formatting.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

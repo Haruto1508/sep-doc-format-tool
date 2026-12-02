@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocFormat Checker</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">DF</div>
+        <div>
+          <div class="brand-title">DocFormat Checker</div>
+          <div id="docStatusLine" class="brand-sub">Đang kiểm tra tab Google Docs...</div>
+        </div>
+      </div>
+      <button id="btnRefreshTab" class="icon-btn" title="Làm mới kết nối tab">↻</button>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="audit">Lỗi &amp; Sửa</button>
+      <button class="tab" data-tab="structure">Cấu trúc</button>
+      <button class="tab" data-tab="rules">Quy chuẩn</button>
+      <button class="tab" data-tab="settings">Kết nối</button>
+    </nav>
+
+    <main class="content">
+      <!-- TAB 1: AUDIT & FIX -->
+      <section id="tab-audit" class="tab-panel active">
+        <div class="card">
+          <div class="scope-switch" role="group" aria-label="Chế độ quét">
+            <button class="scope-btn active" data-scope="full">Toàn tài liệu</button>
+            <button class="scope-btn" data-scope="selection">Quét khối chỉ định</button>
+            <button class="scope-btn" data-scope="docx">Tệp DOCX</button>
+          </div>
+
+          <div id="selectionBox" class="sub-box hidden">
+            <div class="row-between">
+              <label class="label-sm" for="selectionTextInput">Nội dung chỉ định / Vùng chọn:</label>
+              <div class="btn-group-xs">
+                <button id="btnCaptureSelection" class="btn-xs">Lấy vùng chọn Docs</button>
+                <button id="btnPasteClipboard" class="btn-xs">Dán Clipboard</button>
+              </div>
+            </div>
+            <textarea
+              id="selectionTextInput"
+              rows="4"
+              placeholder="Bôi đen đoạn cần kiểm tra trong Google Docs rồi bấm 'Lấy vùng chọn Docs', hoặc dán đoạn văn bản vào đây..."
+            ></textarea>
+            <div class="hint-sm">
+              Mẹo: Nếu tài liệu Google Docs đang mở, tool sẽ đối chiếu đoạn chỉ định với dữ liệu gốc để kiểm tra đầy đủ font, size, heading và giãn dòng.
+            </div>
+          </div>
+
+          <div id="docxUploadBox" class="sub-box hidden">
+            <label class="file-drop" for="docxFileInput">
+              <input id="docxFileInput" type="file" accept=".docx" />
+              <span id="docxFileName">Chọn hoặc kéo thả tệp <strong>.docx</strong> vào đây</span>
+            </label>
+          </div>
+
+          <div class="primary-actions">
+            <button id="btnRunAudit" class="btn-primary">Quét định dạng ngay</button>
+            <button id="btnFixAll" class="btn-success hidden">Sửa tất cả (<span id="fixableCountBadge">0</span>)</button>
+          </div>
+
+          <div id="secondaryExportBar" class="secondary-actions hidden">
+            <button id="btnDownloadFixedDocx" class="btn-outline">⬇ Tải DOCX đã sửa</button>
+            <button id="btnExportReportMd" class="btn-outline">📄 Xuất báo cáo .MD</button>
+          </div>
+        </div>
+
+        <div id="toastBanner" class="banner hidden"></div>
+
+        <div id="summaryCard" class="card summary-card hidden">
+          <div class="summary-top">
+            <div class="score-ring" id="scoreRing">
+              <span id="scoreValue">100</span>
+              <small>/100</small>
+            </div>
+            <div class="summary-stats">
+              <div class="stat-item err"><strong id="statError">0</strong><span>Lỗi</span></div>
+              <div class="stat-item warn"><strong id="statWarn">0</strong><span>Cảnh báo</span></div>
+              <div class="stat-item info"><strong id="statInfo">0</strong><span>Gợi ý</span></div>
+              <div class="stat-item fix"><strong id="statFixable">0</strong><span>Tự sửa</span></div>
+            </div>
+          </div>
+          <div id="summaryMeta" class="summary-meta"></div>
+        </div>
+
+        <div id="filterBar" class="filter-bar hidden">
+          <select id="categoryFilter" aria-label="Lọc theo loại lỗi">
+            <option value="all">Tất cả loại lỗi</option>
+          </select>
+          <input id="issueSearchInput" type="search" placeholder="Tìm theo nội dung..." />
+          <label class="checkbox-inline">
+            <input id="onlyFixableCheck" type="checkbox" />
+            <span>Chỉ tự sửa</span>
+          </label>
+        </div>
+
+        <div id="issuesList" class="issues-list">
+          <div class="empty-state">
+            <div class="empty-icon">📑</div>
+            <div class="empty-title">Sẵn sàng kiểm tra định dạng</div>
+            <div class="empty-desc">
+              Mở tài liệu Google Docs (hoặc chọn tệp .docx) rồi bấm <strong>Quét định dạng ngay</strong> để phát hiện thiếu style, gạch dài AI "—", ảnh thành tiêu đề, sai số Figure, sai cấp Heading, sai font/size...
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DOCUMENT STRUCTURE -->
+      <section id="tab-structure" class="tab-panel">
+        <div class="card">
+          <div class="row-between">
+            <div>
+              <div class="card-title">Cây cấu trúc tài liệu</div>
+              <div class="hint-sm">Chương, Heading 1–6, Figure &amp; Table. Bấm vào mục để quét riêng hoặc định vị.</div>
+            </div>
+          </div>
+        </div>
+        <div id="outlineList" class="outline-list">
+          <div class="empty-state">
+            <div class="empty-desc">Chạy kiểm tra tài liệu để hiển thị cấu trúc Heading, Figure và Table.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: FORMATTING RULES -->
+      <section id="tab-rules" class="tab-panel">
+        <div class="card">
+          <div class="row-between">
+            <div>
+              <div class="card-title">Quy chuẩn báo cáo đồ án</div>
+              <div class="hint-sm">47 thành phần, 25 giãn dòng, bố cục A4 &amp; quy chuẩn đánh số.</div>
+            </div>
+            <button id="btnOpenFullRules" class="btn-xs">Mở toàn trang &amp; Tùy chỉnh</button>
+          </div>
+          <div class="rules-tabs">
+            <button class="rule-pill active" data-ruleview="components">1. Font &amp; Size (47)</button>
+            <button class="rule-pill" data-ruleview="spacing">2. Giãn dòng (25)</button>
+            <button class="rule-pill" data-ruleview="layout">3. Trang A4 (21)</button>
+            <button class="rule-pill" data-ruleview="numbering">4. Đánh số (24)</button>
+            <button class="rule-pill" data-ruleview="wordsetup">5. Thiết lập (19)</button>
+          </div>
+          <input id="ruleSearchInput" class="rule-search" type="search" placeholder="Lọc thành phần (vd: Heading, Figure, Body...)" />
+        </div>
+        <div id="rulesTableContainer" class="card table-wrap"></div>
+      </section>
+
+      <!-- TAB 4: SETTINGS & CONNECTIONS -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="card">
+          <div class="card-title">Chế độ sửa trực tiếp trên Google Docs</div>
+          <div class="hint-sm">
+            Đọc &amp; kiểm tra Google Docs hoạt động tự động không cần cấu hình. Để bấm <strong>Sửa lỗi / Sửa tất cả</strong> ghi thẳng vào Google Docs đang mở, chọn 1 trong 2 kết nối dưới đây (hoặc dùng nút <em>Tải DOCX đã sửa</em>):
+          </div>
+
+          <div class="field-group">
+            <label for="fixModeSelect">Phương thức ghi sửa (Write Mode)</label>
+            <select id="fixModeSelect">
+              <option value="auto">Tự động (Ưu tiên Apps Script → Docs API → DOCX)</option>
+              <option value="apps_script">Google Apps Script Web App Bridge</option>
+              <option value="gdocs_api">Google Docs REST API (OAuth2)</option>
+              <option value="docx_only">Chỉ xuất tệp DOCX đã sửa</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <div class="card-title">1. Apps Script Bridge (Dễ nhất)</div>
+            <button id="btnCopyAppsScript" class="btn-xs">Copy Code.gs</button>
+          </div>
+          <div class="hint-sm">
+            Mở Google Docs → <strong>Tiện ích mở rộng → Apps Script</strong> → dán <code>Code.gs</code> → Triển khai (Deploy) → <strong>Web app</strong> → dán URL vào đây:
+          </div>
+          <div class="field-group">
+            <label for="appsScriptUrlInput">Web App URL</label>
+            <input id="appsScriptUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <button id="btnSaveAppsScript" class="btn-outline full-w">Lưu Apps Script URL</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">2. Google Docs API (OAuth2 — Chrome &amp; Edge)</div>
+          <div class="field-group">
+            <label>Redirect URI (dán vào Google Cloud Console)</label>
+            <div class="copy-row">
+              <input id="oauthRedirectInput" type="text" readonly />
+              <button id="btnCopyRedirect" class="btn-xs">Copy</button>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="oauthClientIdInput">OAuth 2.0 Client ID</label>
+            <input id="oauthClientIdInput" type="text" placeholder="1234567890-xxx.apps.googleusercontent.com" />
+          </div>
+          <div class="primary-actions">
+            <button id="btnOAuthLogin" class="btn-primary">Đăng nhập Google OAuth</button>
+          </div>
+          <div class="field-group" style="margin-top: 10px;">
+            <label for="manualTokenInput">Hoặc dán Access Token thủ công</label>
+            <input id="manualTokenInput" type="password" placeholder="ya29.a0..." />
+          </div>
+          <button id="btnSaveOAuth" class="btn-outline full-w">Lưu cấu hình OAuth</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
