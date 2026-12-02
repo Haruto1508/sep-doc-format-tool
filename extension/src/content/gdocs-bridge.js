@@ -75,8 +75,16 @@
 
   function simulateClick(el) {
     if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    const clientX = rect.left + rect.width / 2;
+    const clientY = rect.top + rect.height / 2;
+    const opts = { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1, clientX, clientY };
+    if (typeof PointerEvent !== "undefined") {
+      el.dispatchEvent(new PointerEvent("pointerdown", opts));
+      el.dispatchEvent(new PointerEvent("pointerup", opts));
+    }
     ["mousedown", "mouseup", "click"].forEach((evType) => {
-      el.dispatchEvent(new MouseEvent(evType, { bubbles: true, cancelable: true, view: window }));
+      el.dispatchEvent(new MouseEvent(evType, opts));
     });
     return true;
   }
@@ -84,14 +92,18 @@
   function findVisibleInput() {
     const selectors = [
       ".docs-findbar-input",
+      ".docs-findandreplacedialog input:not([type])",
       ".docs-findandreplacedialog input[type='text']",
       ".docs-findandreplacedialog .docs-findinput-input",
+      ".docs-findandreplacedialog input.jfk-textinput",
       "input[aria-label*='Find' i]",
       "input[aria-label*='Tìm' i]"
     ];
     for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      if (el && el.offsetParent !== null) return el;
+      const candidates = document.querySelectorAll(sel);
+      for (const el of candidates) {
+        if (el.offsetParent !== null || el.getClientRects().length > 0) return el;
+      }
     }
     return null;
   }
@@ -102,7 +114,7 @@
       .replace(/…$/, "")
       .replace(/\s+/g, " ")
       .trim()
-      .slice(0, 55);
+      .slice(0, 50);
 
     if (!clean) {
       showToast("Đoạn này là hình ảnh không có chữ để định vị tự động.");
@@ -119,17 +131,21 @@
       const editMenu = document.getElementById("docs-edit-menu");
       if (editMenu) {
         simulateClick(editMenu);
-        await new Promise((r) => setTimeout(r, 120));
+        await new Promise((r) => setTimeout(r, 150));
         const menuItems = document.querySelectorAll(".goog-menuitem");
         for (const item of menuItems) {
           const accel = item.querySelector(".goog-menuitem-accel")?.textContent || "";
           const label = item.textContent || "";
-          if (/Ctrl\+[HF]/i.test(accel) || /⌘[HF]/i.test(accel) || /Find and replace|Tìm và thay thế/i.test(label)) {
+          if (
+            /Ctrl\+[HF]/i.test(accel) ||
+            /⌘[HF]/i.test(accel) ||
+            /Find and replace|Tìm và thay thế|Tìm kiếm/i.test(label)
+          ) {
             simulateClick(item);
             break;
           }
         }
-        await new Promise((r) => setTimeout(r, 180));
+        await new Promise((r) => setTimeout(r, 220));
         findInput = findVisibleInput();
       }
     }
@@ -145,25 +161,30 @@
       findInput.dispatchEvent(new Event("input", { bubbles: true }));
       findInput.dispatchEvent(new Event("change", { bubbles: true }));
 
-      await new Promise((r) => setTimeout(r, 120));
+      await new Promise((r) => setTimeout(r, 180));
       const nextBtn =
         document.querySelector(".docs-findandreplacedialog-button-next") ||
         document.querySelector(".docs-findbar-next") ||
         document.querySelector("[aria-label*='Next' i][role='button']") ||
-        document.querySelector("[aria-label*='Tiếp' i][role='button']");
+        document.querySelector("[aria-label*='Tiếp' i][role='button']") ||
+        document.querySelector("[aria-label*='Sau' i][role='button']") ||
+        document.querySelector("[data-tooltip*='Next' i]") ||
+        document.querySelector("[data-tooltip*='Tiếp' i]");
 
       if (nextBtn) {
         simulateClick(nextBtn);
       } else {
-        findInput.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
-        );
+        ["keydown", "keypress", "keyup"].forEach((ev) => {
+          findInput.dispatchEvent(
+            new KeyboardEvent(ev, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true })
+          );
+        });
       }
       showToast(`Đã nhảy tới đoạn: "${clean.slice(0, 42)}..."`);
       return { jumped: true };
     }
 
-    showToast(`Đã copy đoạn lỗi — nhấn Ctrl+F rồi Ctrl+V trong Google Docs để nhảy tới: "${clean.slice(0, 42)}"`);
+    showToast(`Google Docs chặn mở Tìm tự động — đã copy sẵn, nhấn Ctrl+F rồi Ctrl+V để nhảy tới: "${clean.slice(0, 40)}"`);
     return { jumped: false };
   }
 

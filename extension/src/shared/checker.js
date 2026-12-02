@@ -175,14 +175,22 @@ export function auditDocument(docModel, options = {}) {
 
   // Determine skipped front/cover pages when skipFirstPagesCount > 0
   const maxPageNumber = classified.reduce((mx, p) => Math.max(mx, p.pageNumber || 1), 1);
+  const maxEstPageNumber = classified.reduce(
+    (mx, p) => Math.max(mx, p.estimatedPageNumber || p.pageNumber || 1),
+    1
+  );
   const firstBodyBoundaryIdx = classified.findIndex((p) =>
-    ["chapter_title", "toc_title", "abstract_title", "appendix_title", "heading_1"].includes(p.componentId)
+    ["chapter_title", "toc_title", "abstract_title", "appendix_title"].includes(p.componentId) ||
+    (p.componentId === "heading_1" && !p.missingStyleSignal)
   );
 
   const isOnSkippedFirstPage = (p) => {
     if (skipFirstPagesCount <= 0 || scope !== "full") return false;
     if (maxPageNumber > skipFirstPagesCount) {
       return (p.pageNumber || 1) <= skipFirstPagesCount;
+    }
+    if (maxEstPageNumber > skipFirstPagesCount) {
+      return (p.estimatedPageNumber || p.pageNumber || 1) <= skipFirstPagesCount;
     }
     if (firstBodyBoundaryIdx > 0) {
       return p.index < firstBodyBoundaryIdx;

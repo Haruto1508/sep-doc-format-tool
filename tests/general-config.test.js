@@ -53,13 +53,30 @@ test("skipFirstPage ignores cover page errors while still auditing page 2+", () 
   assert.ok(withoutFirstPage.issues.every((i) => i.paragraphIndex !== 0));
   assert.ok(withoutFirstPage.issues.some((i) => i.paragraphIndex === 1 && i.category === RULE_CATEGORIES.FONT_FAMILY));
 
-  // Fallback when cover page has no explicit page break before Chapter 1
+  // Fallback when cover page has no explicit page break before Chapter 1 (including bold cover lines)
   const noBreakDoc = {
     sourceType: "docx",
     title: "No Break Cover Test",
     paragraphs: [
-      { ...doc.paragraphs[0], pageNumber: 1 },
-      { ...doc.paragraphs[1], pageNumber: 1 }
+      { ...doc.paragraphs[0], pageNumber: 1, estimatedPageNumber: 1 },
+      {
+        index: 1,
+        pageNumber: 1,
+        estimatedPageNumber: 2,
+        text: "CHAPTER 1: INTRODUCTION",
+        styleId: "Heading1",
+        namedStyleType: "HEADING_1",
+        font: "Arial",
+        sizePt: 18,
+        bold: true,
+        uppercase: true,
+        color: "#000000",
+        alignment: "Center",
+        lineSpacing: 1.5,
+        beforePt: 18,
+        afterPt: 12,
+        runs: [{ text: "CHAPTER 1: INTRODUCTION", font: "Arial", sizePt: 18, bold: true, color: "#000000" }]
+      }
     ],
     tables: [],
     layout: null,

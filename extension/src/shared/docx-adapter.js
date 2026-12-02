@@ -504,6 +504,30 @@ export async function parseDocx(buffer, meta = {}) {
   let pIndex = 0;
   let tableCount = 0;
   let currentPage = 1;
+  let estPage = 1;
+  let estHeightPt = 0;
+  const PAGE_CONTENT_HEIGHT_PT = 700;
+
+  function advanceEstimatedHeight(paraModel) {
+    const before = paraModel.beforePt || 0;
+    const after = paraModel.afterPt || 0;
+    const sz = paraModel.sizePt || 13;
+    const ls = paraModel.lineSpacing || 1.5;
+    let h = before + after;
+    if (paraModel.hasImage) {
+      h += 220;
+    } else if (!paraModel.text || paraModel.text.trim().length === 0) {
+      h += sz * ls;
+    } else {
+      const lines = Math.max(1, Math.ceil(paraModel.text.length / 72));
+      h += lines * sz * ls;
+    }
+    estHeightPt += h;
+    if (estHeightPt >= PAGE_CONTENT_HEIGHT_PT) {
+      estPage++;
+      estHeightPt = 0;
+    }
+  }
 
   function processContainer(container, inToc = false) {
     for (const child of container.children || []) {
@@ -514,10 +538,16 @@ export async function parseDocx(buffer, meta = {}) {
         if ((pPr.pageBreakBefore || model.hasLeadingPageBreak) && model.index > 0) {
           currentPage++;
           model.pageNumber = currentPage;
+          estPage = Math.max(estPage + 1, currentPage);
+          estHeightPt = 0;
         }
+        model.estimatedPageNumber = estPage;
         paragraphs.push(model);
+        advanceEstimatedHeight(model);
         if (model.hasTrailingPageBreak || model.hasSectionBreak) {
           currentPage++;
+          estPage = Math.max(estPage + 1, currentPage);
+          estHeightPt = 0;
         }
       } else if (child.name === "w:tbl") {
         const tIdx = tableCount++;
@@ -533,20 +563,25 @@ export async function parseDocx(buffer, meta = {}) {
           cells.forEach((tc, cIdx) => {
             for (const cellChild of tc.children || []) {
               if (cellChild.type === "element" && cellChild.name === "w:p") {
-                paragraphs.push(
-                  buildParagraphModel(cellChild, pIndex++, ctx, {
-                    inTable: true,
-                    tableIndex: tIdx,
-                    tableRowIndex: rIdx,
-                    tableColIndex: cIdx,
-                    isTableHeader: isHeaderRow,
-                    inToc,
-                    pageNumber: currentPage
-                  })
-                );
+                const cellModel = buildParagraphModel(cellChild, pIndex++, ctx, {
+                  inTable: true,
+                  tableIndex: tIdx,
+                  tableRowIndex: rIdx,
+                  tableColIndex: cIdx,
+                  isTableHeader: isHeaderRow,
+                  inToc,
+                  pageNumber: currentPage
+                });
+                cellModel.estimatedPageNumber = estPage;
+                paragraphs.push(cellModel);
               }
             }
           });
+          estHeightPt += 24;
+          if (estHeightPt >= PAGE_CONTENT_HEIGHT_PT) {
+            estPage++;
+            estHeightPt = 0;
+          }
         });
 
         tables.push({
