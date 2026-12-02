@@ -14,7 +14,12 @@ import {
 import { parseDocx, applyFixesToDocx } from "../shared/docx-adapter.js";
 import { parseGoogleDocJson, compileBatchUpdateRequests } from "../shared/gdocs-api-adapter.js";
 import { auditDocument, auditRawTextSelection } from "../shared/checker.js";
-import { collectFixActionsForIssues, compileAppsScriptActions } from "../shared/fixer.js";
+import {
+  collectFixActionsForIssues,
+  compileAppsScriptActions,
+  buildIssueIgnoreKey,
+  computeIssueSummary
+} from "../shared/fixer.js";
 
 const state = {
   scope: "full", // full | selection | docx
@@ -24,6 +29,7 @@ const state = {
   uploadedDocxBuffer: null,
   uploadedDocxName: null,
   customRules: null,
+  ignoredKeys: new Set(),
   settings: {
     fixMode: "auto",
     appsScriptUrl: "",
@@ -81,7 +87,8 @@ async function loadSavedState() {
   const stored = await chrome.storage.local.get([
     "docformatSettings",
     "gdocsOAuthToken",
-    "docformatCustomRules"
+    "docformatCustomRules",
+    "docformatIgnoredKeys"
   ]);
   if (stored.docformatSettings) {
     state.settings = { ...state.settings, ...stored.docformatSettings };
@@ -91,6 +98,9 @@ async function loadSavedState() {
   }
   if (stored.docformatCustomRules) {
     state.customRules = stored.docformatCustomRules;
+  }
+  if (Array.isArray(stored.docformatIgnoredKeys)) {
+    state.ignoredKeys = new Set(stored.docformatIgnoredKeys);
   }
 
   $("fixModeSelect").value = state.settings.fixMode || "auto";
@@ -227,16 +237,37 @@ async function runAudit(customScope = null) {
   }
 }
 
+function getCurrentDocKey() {
+  return state.docModel?.docId || state.activeTabInfo?.docId || state.auditResult?.docTitle || "default";
+}
+
+function getActiveIssues(result = state.auditResult) {
+  if (!result) return [];
+  const docKey = getCurrentDocKey();
+  return result.issues.filter((iss) => !state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss)));
+}
+
+async function saveIgnoredKeys() {
+  await chrome.storage.local.set({ docformatIgnoredKeys: Array.from(state.ignoredKeys) });
+}
+
 function renderAuditResult(result) {
   $("summaryCard").classList.remove("hidden");
   $("filterBar").classList.remove("hidden");
   $("secondaryExportBar").classList.remove("hidden");
 
-  $("scoreValue").textContent = result.score;
-  $("statError").textContent = result.summary.error;
-  $("statWarn").textContent = result.summary.warning;
-  $("statInfo").textContent = result.summary.info;
-  $("statFixable").textContent = result.summary.fixable;
+  const activeIssues = getActiveIssues(result);
+  const ignoredCount = result.issues.length - activeIssues.length;
+  const { score, summary } = computeIssueSummary(activeIssues, result.checkedParagraphCount);
+
+  $("scoreValue").textContent = score;
+  $("statError").textContent = summary.error;
+  $("statWarn").textContent = summary.warning;
+  $("statInfo").textContent = summary.info;
+  $("statFixable").textContent = summary.fixable;
+
+  $("ignoredCountLabel").textContent = ignoredCount;
+  $("ignoredBar").classList.toggle("hidden", ignoredCount === 0);
 
   const scopeLabel =
     result.scope === "selection"
@@ -248,8 +279,8 @@ function renderAuditResult(result) {
   $("summaryMeta").textContent = `${result.docTitle} • Phạm vi: ${scopeLabel} (${result.checkedParagraphCount}/${result.totalParagraphCount} đoạn)`;
 
   const fixAllBtn = $("btnFixAll");
-  $("fixableCountBadge").textContent = result.summary.fixable;
-  if (result.summary.fixable > 0) {
+  $("fixableCountBadge").textContent = summary.fixable;
+  if (summary.fixable > 0) {
     fixAllBtn.classList.remove("hidden");
   } else {
     fixAllBtn.classList.add("hidden");
@@ -259,10 +290,10 @@ function renderAuditResult(result) {
   const catSel = $("categoryFilter");
   const prevVal = catSel.value;
   const counts = new Map();
-  for (const iss of result.issues) {
+  for (const iss of activeIssues) {
     counts.set(iss.category, (counts.get(iss.category) || 0) + 1);
   }
-  catSel.innerHTML = `<option value="all">Tất cả loại lỗi (${result.issues.length})</option>`;
+  catSel.innerHTML = `<option value="all">Tất cả loại lỗi (${activeIssues.length})</option>`;
   for (const [cat, cnt] of counts.entries()) {
     const opt = document.createElement("option");
     opt.value = cat;
@@ -279,11 +310,15 @@ function renderFilteredIssues() {
   const result = state.auditResult;
   if (!result) return;
 
+  const docKey = getCurrentDocKey();
+  const showIgnored = $("showIgnoredCheck")?.checked;
   const cat = $("categoryFilter").value;
   const query = $("issueSearchInput").value.trim().toLowerCase();
   const onlyFix = $("onlyFixableCheck").checked;
 
   const filtered = result.issues.filter((iss) => {
+    const isIgnored = state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss));
+    if (!showIgnored && isIgnored) return false;
     if (cat !== "all" && iss.category !== cat) return false;
     if (onlyFix && !iss.fixable) return false;
     if (query) {
@@ -297,7 +332,7 @@ function renderFilteredIssues() {
     listEl.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">✅</div>
-        <div class="empty-title">${result.issues.length === 0 ? "Tài liệu đạt chuẩn 100%!" : "Không có lỗi khớp bộ lọc"}</div>
+        <div class="empty-title">${getActiveIssues(result).length === 0 ? "Tài liệu đạt chuẩn 100%!" : "Không có lỗi khớp bộ lọc"}</div>
         <div class="empty-desc">Không phát hiện lỗi định dạng nào trong danh sách hiện tại.</div>
       </div>`;
     return;
@@ -305,6 +340,7 @@ function renderFilteredIssues() {
 
   listEl.innerHTML = filtered
     .map((iss) => {
+      const isIgnored = state.ignoredKeys.has(buildIssueIgnoreKey(docKey, iss));
       const sevClass = iss.severity === "error" ? "err" : iss.severity === "warning" ? "warn" : "info";
       const sevText = iss.severity === "error" ? "LỖI" : iss.severity === "warning" ? "CẢNH BÁO" : "GỢI Ý";
       const locTag =
@@ -313,12 +349,13 @@ function renderFilteredIssues() {
           : "Toàn trang";
 
       return `
-        <article class="issue-card ${iss.severity}" data-issue-id="${escapeHtml(iss.id)}">
+        <article class="issue-card ${iss.severity}" style="${isIgnored ? "opacity: 0.6;" : ""}" data-issue-id="${escapeHtml(iss.id)}">
           <div class="issue-head">
             <div class="badges">
               <span class="badge ${sevClass}">${sevText}</span>
               <span class="badge">${escapeHtml(locTag)}</span>
               <span class="badge">${escapeHtml(iss.componentId || "general")}</span>
+              ${isIgnored ? `<span class="badge">Đã bỏ qua</span>` : ""}
             </div>
           </div>
           <div class="issue-title">${escapeHtml(iss.title)}</div>
@@ -334,8 +371,9 @@ function renderFilteredIssues() {
                 ? `<button class="btn-xs btn-locate" data-snippet="${escapeHtml(iss.locateText || iss.snippet)}">🎯 Nhảy tới đoạn</button>`
                 : ""
             }
+            <button class="btn-xs btn-toggle-ignore" data-issue-id="${escapeHtml(iss.id)}">${isIgnored ? "↩ Khôi phục" : "🙈 Bỏ qua"}</button>
             ${
-              iss.fixable
+              iss.fixable && !isIgnored
                 ? `<button class="btn-xs btn-fix-one" style="background: var(--success); color: #fff; border-color: transparent;" data-issue-id="${escapeHtml(iss.id)}">✨ ${escapeHtml(iss.fixLabel)}</button>`
                 : ""
             }
@@ -575,7 +613,7 @@ async function handleDownloadFixedDocx() {
     showBanner("Chưa có dữ liệu DOCX để tải xuống.", "err");
     return;
   }
-  const fixable = (state.auditResult?.issues || []).filter((i) => i.fixable);
+  const fixable = getActiveIssues().filter((i) => i.fixable);
   const actions = collectFixActionsForIssues(fixable);
   const bytes = actions.length > 0
     ? await applyFixesToDocx(state.docModel, actions)
@@ -671,7 +709,7 @@ function wireEvents() {
 
   $("btnRunAudit").addEventListener("click", () => runAudit());
   $("btnFixAll").addEventListener("click", () => {
-    const fixable = (state.auditResult?.issues || []).filter((i) => i.fixable);
+    const fixable = getActiveIssues().filter((i) => i.fixable);
     applyFixes(fixable);
   });
 
@@ -681,9 +719,34 @@ function wireEvents() {
   $("categoryFilter").addEventListener("change", renderFilteredIssues);
   $("issueSearchInput").addEventListener("input", renderFilteredIssues);
   $("onlyFixableCheck").addEventListener("change", renderFilteredIssues);
+  $("showIgnoredCheck").addEventListener("change", renderFilteredIssues);
+  $("btnClearIgnored").addEventListener("click", async () => {
+    const docKey = getCurrentDocKey();
+    for (const k of Array.from(state.ignoredKeys)) {
+      if (k.startsWith(`${docKey}::`)) state.ignoredKeys.delete(k);
+    }
+    await saveIgnoredKeys();
+    if (state.auditResult) renderAuditResult(state.auditResult);
+  });
 
   // Delegated actions on issue cards
   $("issuesList").addEventListener("click", async (e) => {
+    const ignoreBtn = e.target.closest(".btn-toggle-ignore");
+    if (ignoreBtn) {
+      const issue = state.auditResult?.issues.find((i) => i.id === ignoreBtn.dataset.issueId);
+      if (issue) {
+        const key = buildIssueIgnoreKey(getCurrentDocKey(), issue);
+        if (state.ignoredKeys.has(key)) {
+          state.ignoredKeys.delete(key);
+        } else {
+          state.ignoredKeys.add(key);
+        }
+        await saveIgnoredKeys();
+        renderAuditResult(state.auditResult);
+      }
+      return;
+    }
+
     const locateBtn = e.target.closest(".btn-locate");
     if (locateBtn) {
       try {

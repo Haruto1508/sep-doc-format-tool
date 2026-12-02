@@ -101,6 +101,14 @@
           </label>
         </div>
 
+        <div id="ignoredBar" class="row-between hidden" style="padding: 0 2px;">
+          <label class="checkbox-inline">
+            <input id="showIgnoredCheck" type="checkbox" />
+            <span>Hiện lỗi đã bỏ qua (<strong id="ignoredCountLabel">0</strong>)</span>
+          </label>
+          <button id="btnClearIgnored" class="btn-xs">Khôi phục tất cả</button>
+        </div>
+
         <div id="issuesList" class="issues-list">
           <div class="empty-state">
             <div class="empty-icon">📑</div>

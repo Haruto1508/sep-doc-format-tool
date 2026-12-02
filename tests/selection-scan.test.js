@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { auditDocument, auditRawTextSelection } from "../extension/src/shared/checker.js";
+import { buildIssueIgnoreKey, computeIssueSummary } from "../extension/src/shared/fixer.js";
 import { RULE_CATEGORIES } from "../extension/src/shared/rules.js";
 
 test("Selection scope ('quét khối check theo nội dung chỉ định') only audits selected paragraphs while keeping chapter context", () => {
@@ -100,4 +101,26 @@ test("Raw text selection audit detects em-dash and heading numbering issues with
   const cats = new Set(res.issues.map((i) => i.category));
   assert.ok(cats.has(RULE_CATEGORIES.STYLE_MISSING));
   assert.ok(cats.has(RULE_CATEGORIES.AI_EM_DASH));
+});
+
+test("Ignore key stays stable across paragraph index shifts and updates summary score", () => {
+  const issueA = {
+    category: RULE_CATEGORIES.FONT_FAMILY,
+    componentId: "body_text",
+    paragraphIndex: 4,
+    severity: "error",
+    fixable: true,
+    locateText: "Special code snippet kept in Consolas"
+  };
+  const issueB = { ...issueA, paragraphIndex: 9 };
+  assert.equal(
+    buildIssueIgnoreKey("doc_xyz", issueA),
+    buildIssueIgnoreKey("doc_xyz", issueB)
+  );
+
+  const fullSummary = computeIssueSummary([issueA], 10);
+  const afterIgnore = computeIssueSummary([], 10);
+  assert.equal(fullSummary.summary.total, 1);
+  assert.equal(afterIgnore.summary.total, 0);
+  assert.equal(afterIgnore.score, 100);
 });
