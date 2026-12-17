@@ -55,7 +55,7 @@ pub fn blank() -> Result<Vec<u8>, String> {
     Ok(package.finish().map_err(|e| e.to_string())?.into_inner())
 }
 
-fn table(rows: u64, columns: u64, width: u64) -> String {
+pub(crate) fn table(rows: u64, columns: u64, width: u64) -> String {
     let cell_width = width / columns;
     let borders = ["top", "left", "bottom", "right", "insideH", "insideV"]
         .map(|side| format!(r#"<w:{side} w:val="single" w:sz="6" w:color="8697B1"/>"#))
@@ -87,7 +87,7 @@ fn table(rows: u64, columns: u64, width: u64) -> String {
     result
 }
 
-fn drawing(id: u64, cx: u64, cy: u64) -> String {
+pub(crate) fn drawing(id: u64, cx: u64, cy: u64) -> String {
     format!(
         r#"<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing
         xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"

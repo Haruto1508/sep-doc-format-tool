@@ -19,6 +19,10 @@ fn append(parent: &mut Value, child: Value) {
 // Preserve comments, CDATA, processing instructions and namespace prefixes
 // because the caller must be able to round-trip Word-specific extensions.
 pub fn parse(input: &[u8]) -> Result<Vec<u8>, String> {
+    serde_json::to_vec(&tree(input)?).map_err(error)
+}
+
+pub fn tree(input: &[u8]) -> Result<Value, String> {
     let source = std::str::from_utf8(input)
         .map_err(error)?
         .trim_start_matches('\u{feff}');
@@ -68,7 +72,7 @@ pub fn parse(input: &[u8]) -> Result<Vec<u8>, String> {
     if stack.len() != 1 {
         return Err("XML thiếu thẻ đóng.".into());
     }
-    serde_json::to_vec(&stack[0]).map_err(error)
+    Ok(stack.remove(0))
 }
 
 #[cfg(test)]

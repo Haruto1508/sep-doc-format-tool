@@ -206,8 +206,12 @@ impl Node {
             ("italic", "w:i"),
             ("italic", "w:iCs"),
             ("uppercase", "w:caps"),
+            ("strike", "w:strike"),
         ] {
             self.toggle(tag, &a[key]);
+        }
+        if let Some(enabled) = a["highlight"].as_bool() {
+            self.set("w:highlight", if enabled { "yellow" } else { "none" });
         }
         if let Some(underline) = a["underline"].as_bool() {
             self.set("w:u", if underline { "single" } else { "none" });
@@ -233,7 +237,7 @@ impl Node {
         Ok(())
     }
 
-    // WebView selections and planner offsets use UTF-16. Keep each run's
+    // Planner offsets use UTF-16. Keep each run's
     // untouched prefix/suffix and never split a surrogate pair.
     fn replace(&mut self, a: &Value) -> Result<(), String> {
         let mut offset = 0usize;
@@ -334,7 +338,7 @@ impl Node {
     }
 }
 
-// A batch is atomic. The frontend receives edited nodes only after every
+// A batch is atomic. The editor receives edited nodes only after every
 // requested operation has succeeded, and keeps one history entry per batch.
 pub fn apply(input: &[u8]) -> Result<Vec<u8>, String> {
     let mut changes: Vec<Change> = serde_json::from_slice(input).map_err(|e| e.to_string())?;
@@ -427,3 +431,9 @@ const RPR_ORDER: &[&str] = &[
     "w:oMath",
     "w:rPrChange",
 ];
+
+pub(crate) fn updated(node: &Value, patch: &Value) -> Result<Value, String> {
+    let mut n: Node = serde_json::from_value(node.clone()).map_err(|e| e.to_string())?;
+    n.apply(patch)?;
+    serde_json::to_value(n).map_err(|e| e.to_string())
+}

@@ -24,11 +24,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
       - name: Install Rust and quality tools
         id: rust
         run: |
@@ -50,10 +45,6 @@ jobs:
         run: cargo clippy --workspace --release --all-targets --locked -- -D warnings
       - name: Test Rust workspace
         run: cargo test --workspace --release --locked
-      - name: Build integration test bridge
-        run: cargo build --release --locked -p docformat-engine --example bridge
-      - name: Test editor and DOCX integration
-        run: node --import ./tests/engine.js --test "tests/*.test.js"
       - name: Build and package Windows x64
         id: package
         run: ./scripts/package-windows.ps1
@@ -116,5 +107,5 @@ jobs:
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$tag" "$file" "$file.sha256" \
             --target "$GITHUB_SHA" --title "DocFormat Desktop $tag" \
-            --notes "Windows x64 · Tải **$file**, giải nén và mở **DocFormat-Desktop-$VERSION.exe**. Cần Microsoft Edge WebView2 Runtime. Bản này chưa ký số." \
+            --notes "Windows x64 · Tải **$file**, giải nén và mở **DocFormat-Desktop-$VERSION.exe**. Giao diện Rust native, dùng DirectX 12 trên Windows. Bản này chưa ký số." \
             --generate-notes "${flags[@]}"

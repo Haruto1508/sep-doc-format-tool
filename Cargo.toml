@@ -4,7 +4,7 @@ default-members = [".", "crates/docformat-engine"]
 resolver = "2"
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 publish = false
 
@@ -17,22 +17,22 @@ description = "DocFormat — Xem và kiểm tra định dạng Word"
 authors = ["DocFormat"]
 
 [build-dependencies]
-tauri-build = "2"
+winresource = "0.1"
 
 [dependencies]
 docformat-engine = { path = "crates/docformat-engine" }
-percent-encoding = "2"
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "wgpu", "x11"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico"] }
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = "2"
 tempfile = "3"
-
-[features]
-default = ["custom-protocol"]
-custom-protocol = ["tauri/custom-protocol"]
+wgpu = { version = "27", default-features = false, features = ["dx12", "metal", "vulkan"] }
 
 [profile.release]
 opt-level = "s"
 strip = true
 panic = "abort"
+
+[features]
+ui-test = []
