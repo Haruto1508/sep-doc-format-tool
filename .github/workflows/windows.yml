@@ -1,0 +1,120 @@
+name: Windows CI and release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      CARGO_TERM_COLOR: always
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install Rust and quality tools
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "compiler=$(rustc --version)" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/release
+          key: windows-x64-${{ steps.rust.outputs.compiler }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Check Rust formatting
+        run: cargo fmt --all --check
+      - name: Check Rust code
+        run: cargo clippy --workspace --release --all-targets --locked -- -D warnings
+      - name: Test Rust workspace
+        run: cargo test --workspace --release --locked
+      - name: Build integration test bridge
+        run: cargo build --release --locked -p docformat-engine --example bridge
+      - name: Test editor and DOCX integration
+        run: node --import ./tests/engine.js --test "tests/*.test.js"
+      - name: Build and package Windows x64
+        id: package
+        run: ./scripts/package-windows.ps1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docformat-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: release-${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docformat-windows-x64
+
+      - name: Verify ZIP and publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          file="DocFormat-Desktop-$VERSION-windows-x64.zip"
+          test -s "$file"
+          sha256sum --check "$file.sha256"
+          unzip -t "$file"
+
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > draft; then
+            if [[ "$(cat draft)" == true ]]; then
+              echo "::error::A draft for $tag already exists. Review it before publishing."
+              exit 1
+            fi
+            echo "Release $tag already exists. Keeping its original assets."
+            exit 0
+          fi
+
+          # Never attach binaries to a tag that points at another commit.
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag")
+          existing=$(jq -r --arg ref "refs/tags/$tag" '.[] | select(.ref == $ref) | .object.sha' <<< "$refs")
+          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag already points to another object."
+            exit 1
+          fi
+
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" "$file" "$file.sha256" \
+            --target "$GITHUB_SHA" --title "DocFormat Desktop $tag" \
+            --notes "Windows x64 · Tải **$file**, giải nén và mở **DocFormat-Desktop-$VERSION.exe**. Cần Microsoft Edge WebView2 Runtime. Bản này chưa ký số." \
+            --generate-notes "${flags[@]}"

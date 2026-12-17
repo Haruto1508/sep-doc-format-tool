@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openDocx } from "../src/core/docx-adapter.js";
-import { tableLayout } from "../src/core/table-layout.js";
-import { documentFlow } from "../src/core/document-flow.js";
-import { zip } from "../src/core/zip.js";
+import { openDocx } from "../frontend/core/docx-adapter.js";
+import { tableLayout } from "../frontend/core/table-layout.js";
+import { documentFlow } from "../frontend/core/document-flow.js";
+import { zip } from "../frontend/core/zip.js";
 
 const run = text => "<w:r><w:t>" + text + "</w:t></w:r>";
 const para = text => "<w:p>" + run(text) + "</w:p>";
@@ -35,11 +35,11 @@ test("The preview follows document order including content outside the editable 
   assert.equal(blocks[3].parts[2].blocks[0].parts[0].text, "Hộp chữ");
   const last = blocks[4].index;
   assert.notEqual(last, blocks[0].index);
-  file.apply([{ type: "updateTextStyle", font: "Arial", paragraphIndex: last }]);
+  await file.apply([{ type: "updateTextStyle", font: "Arial", paragraphIndex: last }]);
   const edited = documentFlow(file.model);
   assert.equal(edited.blocks[4].parts[0].format.font, "Arial");
   assert.notEqual(edited.blocks[0].parts[0].format.font, "Arial");
-  file.undo();
+  await file.undo();
   assert.deepEqual(documentFlow(file.model).blocks[4], blocks[4]);
 });
 

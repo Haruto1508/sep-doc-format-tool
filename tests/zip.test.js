@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { zip, unzip } from "../src/core/zip.js";
+import { zip, unzip } from "../frontend/core/zip.js";
 
 test("ZIP round-trip preserves UTF-8 files and binary payloads", async () => {
   const input = new Map([

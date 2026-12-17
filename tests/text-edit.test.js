@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openDocx, parseDocx } from "../src/core/docx-adapter.js";
-import { supportsTyping } from "../src/core/text-edit.js";
-import { zip, unzip } from "../src/core/zip.js";
-import { documentFlow } from "../src/core/document-flow.js";
+import { openDocx } from "../frontend/core/docx-adapter.js";
+import { supportsTyping } from "../frontend/core/text-edit.js";
+import { zip, unzip } from "../frontend/core/zip.js";
+import { documentFlow } from "../frontend/core/document-flow.js";
 
 const run = (text, fmt = "") => "<w:r>" + (fmt ? "<w:rPr>" + fmt + "</w:rPr>" : "") + "<w:t>" + text + "</w:t></w:r>";
 const p = text => "<w:p>" + run(text) + "</w:p>";
@@ -25,7 +25,7 @@ test("Typing replaces a selection across styles, preserving adjacent words, link
   assert.equal(doc.canUndo, true);
   assert.equal(doc.model.paragraphs[0].text, "Một chữ & khác. Xem");
   doc.type(insert(0, 17, "thêm "));
-  const result = await parseDocx(await doc.exportBytes());
+  const { model: result } = await openDocx(await doc.exportBytes());
   assert.equal(result.paragraphs[0].text, "Một chữ & khác. Xthêm em");
   const [left, right, link] = result.paragraphs[0].runs;
   assert.equal(left.bold, true);
@@ -36,13 +36,13 @@ test("Typing replaces a selection across styles, preserving adjacent words, link
   assert.match(output, /xml:space="preserve">Một chữ &amp; /);
   assert.equal(output.match(/<w:bookmark/g).length, 2);
   assert.equal(output.match(/<w:hyperlink r:id="r5"/g).length, 1);
-  doc.undo();
+  await doc.undo();
   assert.equal(doc.dirty, false);
   assert.equal(doc.canUndo, false);
-  doc.redo();
+  await doc.redo();
   assert.deepEqual(texts(doc.model), texts(result));
   doc.markDownloaded();
-  doc.undo();
+  await doc.undo();
   assert.equal(doc.dirty, true);
   doc.type(insert(0, 0, "A "));
   assert.equal(doc.canRedo, false);
@@ -55,7 +55,7 @@ test("Enter, multiline paste, soft breaks and joining paragraphs round-trip in a
   const split = doc.type({ paragraphIndex: 0, start: 1, end: 1, lines: ["", "", "🙂\n\t"] });
   assert.deepEqual(split.after, { index: 2, offset: 4 });
   doc.type(insert(1, 0, "Bảng"));
-  const result = await parseDocx(await doc.exportBytes());
+  const { model: result } = await openDocx(await doc.exportBytes());
   assert.deepEqual(texts(result), ["A", "Bảng", "🙂\n\tB", "C"]);
   assert.deepEqual(result.paragraphs.map(p => p.tableColIndex), [0, 0, 0, 1]);
   assert.ok(result.paragraphs.slice(0, 3).every(p => p.alignment === "Center" && p.bold));
@@ -64,9 +64,9 @@ test("Enter, multiline paste, soft breaks and joining paragraphs round-trip in a
   doc.type({ ...insert(0, 1, "", 4), endParagraphIndex: 2 });
   assert.deepEqual(texts(doc.model), ["AB", "C"]);
   assert.throws(() => doc.type({ ...insert(0, 2, "", 0), endParagraphIndex: 1 }), /cùng một ô/);
-  doc.undo();
+  await doc.undo();
   assert.deepEqual(texts(doc.model), texts(result));
-  doc.redo();
+  await doc.redo();
   assert.deepEqual(texts(doc.model), ["AB", "C"]);
 });
 
@@ -77,17 +77,17 @@ test("A style at an insertion point affects only new text, including after delet
   doc.type(insert(1, 0, "Gõ chữ"));
   doc.type(insert(1, 0, "", 6));
   doc.type(insert(1, 0, "Mới"));
-  const result = await parseDocx(await doc.exportBytes());
+  const { model: result } = await openDocx(await doc.exportBytes());
   assert.deepEqual(texts(result), ["AB🙂C", "Mới"]);
   const runs = result.paragraphs[0].runs;
   assert.deepEqual(runs.map(r => r.text), ["A", "B🙂", "C"]);
   assert.deepEqual(runs.map(r => !!r.bold), [false, true, false]);
   assert.equal(runs[1].color, "#137988");
   assert.equal(runs[1].font, "Arial");
-  doc.apply([{ type: "updateParagraphStyle", paragraphIndex: 1, alignment: "Right" }]);
-  doc.undo();
+  await doc.apply([{ type: "updateParagraphStyle", paragraphIndex: 1, alignment: "Right" }]);
+  await doc.undo();
   assert.deepEqual(texts(doc.model), texts(result));
-  doc.undo();
+  await doc.undo();
   assert.deepEqual(texts(doc.model), ["AB🙂C", ""]);
 });
 
@@ -111,5 +111,5 @@ test("Typing preserves drawings and explicit page breaks exactly once and never 
   assert.throws(() => doc.type({ ...insert(0, 0, ""), lines: ["", ""] }), /ngắt trang/);
   const output = await xml(doc);
   for (const tag of ["w:br", "w:drawing", "w:sectPr"]) assert.equal(output.split("<" + tag).length, 2);
-  assert.deepEqual(texts(await parseDocx(await doc.exportBytes())), ["Nội dung", "Sau"]);
+  assert.deepEqual(texts((await openDocx(await doc.exportBytes())).model), ["Nội dung", "Sau"]);
 });

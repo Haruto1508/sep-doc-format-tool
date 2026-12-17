@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditDocument } from "../src/core/checker.js";
-import { RULE_CATEGORIES } from "../src/core/rules.js";
+import { auditDocument } from "../frontend/core/checker.js";
+import { RULE_CATEGORIES } from "../frontend/core/rules.js";
 
-test("skipFirstPage ignores cover page errors while still auditing page 2+", () => {
+test("skipFirstPage ignores cover page errors while still auditing page 2+", async () => {
   const doc = {
     sourceType: "docx",
     title: "Cover Skip Test",
@@ -46,10 +46,10 @@ test("skipFirstPage ignores cover page errors while still auditing page 2+", () 
     settings: {}
   };
 
-  const withFirstPage = auditDocument(doc, { scope: "full", skipFirstPage: false });
+  const withFirstPage = await auditDocument(doc, { scope: "full", skipFirstPage: false });
   assert.ok(withFirstPage.issues.some((i) => i.paragraphIndex === 0));
 
-  const withoutFirstPage = auditDocument(doc, { scope: "full", skipFirstPagesCount: 1 });
+  const withoutFirstPage = await auditDocument(doc, { scope: "full", skipFirstPagesCount: 1 });
   assert.ok(withoutFirstPage.issues.every((i) => i.paragraphIndex !== 0));
   assert.ok(withoutFirstPage.issues.some((i) => i.paragraphIndex === 1 && i.category === RULE_CATEGORIES.FONT_FAMILY));
 
@@ -82,12 +82,12 @@ test("skipFirstPage ignores cover page errors while still auditing page 2+", () 
     layout: null,
     settings: {}
   };
-  const skippedNoBreak = auditDocument(noBreakDoc, { scope: "full", skipFirstPagesCount: 1 });
+  const skippedNoBreak = await auditDocument(noBreakDoc, { scope: "full", skipFirstPagesCount: 1 });
   assert.ok(skippedNoBreak.issues.every((i) => i.paragraphIndex !== 0));
   assert.ok(skippedNoBreak.issues.some((i) => i.paragraphIndex === 1));
 });
 
-test("Sequential figureNumberMode enforces strictly increasing figure numbers top-to-bottom & image formatting", () => {
+test("Sequential figureNumberMode enforces strictly increasing figure numbers top-to-bottom & image formatting", async () => {
   const doc = {
     sourceType: "docx",
     title: "Config Test",
@@ -193,7 +193,7 @@ test("Sequential figureNumberMode enforces strictly increasing figure numbers to
     }
   };
 
-  const report = auditDocument(doc, { scope: "full", customRules });
+  const report = await auditDocument(doc, { scope: "full", customRules });
   // Should NOT complain about Arial or #112233
   assert.ok(!report.issues.some((i) => i.category === RULE_CATEGORIES.FONT_FAMILY));
   assert.ok(!report.issues.some((i) => i.category === RULE_CATEGORIES.FONT_COLOR));
@@ -205,7 +205,7 @@ test("Sequential figureNumberMode enforces strictly increasing figure numbers to
   assert.ok(report.issues.some((i) => i.componentId === "page_number"));
 });
 
-test("The missing caption finding targets the image paragraph", () => {
+test("The missing caption finding targets the image paragraph", async () => {
   const doc = {
     sourceType: "docx",
     title: "Image Caption Test",
@@ -256,7 +256,7 @@ test("The missing caption finding targets the image paragraph", () => {
     settings: {}
   };
 
-  const report = auditDocument(doc, { scope: "full" });
+  const report = await auditDocument(doc, { scope: "full" });
   const missingCap = report.issues.find((i) => i.category === RULE_CATEGORIES.IMAGE_MISSING_CAPTION);
   assert.ok(missingCap, "Should detect missing Figure Number & Caption below image");
   assert.equal(missingCap.paragraphIndex, 1);

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   ACTIVE_FILE, DEFAULT_FILE, defaultRules, encodeRules, readConfigFile
-} from "../src/core/config-files.js";
-import { getComponentRule, RULE_CATEGORY_LABELS } from "../src/core/rules.js";
-import { loadRules, readDefaults, readRules, saveRules } from "../src/ui/config-store.js";
-import { desktop } from "../src/desktop.js";
+} from "../frontend/core/config-files.js";
+import { getComponentRule, RULE_CATEGORY_LABELS } from "../frontend/core/rules.js";
+import { loadRules, readDefaults, readRules, saveRules } from "../frontend/ui/config-store.js";
+import { desktop } from "../frontend/desktop.js";
 
 function setup(t, files = {}) {
   const data = { [ACTIVE_FILE]: encodeRules({}), [DEFAULT_FILE]: encodeRules({}), ...files };
@@ -31,7 +31,7 @@ test("Saving a configuration includes all rule groups and keeps defaults and doc
   assert.equal(getComponentRule("heading_2", saved).color, "#AC1122");
   assert.deepEqual(await readRules(), saved);
   for (const key of ["components", "spacing", "layout", "checks"]) assert.deepEqual(saved[key], initial[key]);
-  const bundled = JSON.parse(await readFile(new URL("../src/config.default.json", import.meta.url)));
+  const bundled = JSON.parse(await readFile(new URL("../frontend/config.default.json", import.meta.url)));
   assert.deepEqual(JSON.parse(files[DEFAULT_FILE]), bundled);
   assert.equal((await readDefaults()).general.skipFirstPagesCount, 0);
 });

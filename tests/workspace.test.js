@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { inspectorSize } from "../src/ui/inspector-resize.js";
-import { formatTemplate, loadFormatTemplate } from "../src/ui/format-templates.js";
-import { getComponentRule, getPageLayoutRules, getSpacingRule, checkEnabled } from "../src/core/rules.js";
+import { inspectorSize } from "../frontend/ui/inspector-resize.js";
+import { formatTemplate, loadFormatTemplate } from "../frontend/ui/format-templates.js";
+import { getComponentRule, getPageLayoutRules, getSpacingRule, checkEnabled } from "../frontend/core/rules.js";
 
 test("Tauri embeds a complete local UI without unused JavaScript modules", async () => {
-  const manifest = new URL("../src-tauri/tauri.conf.json", import.meta.url);
+  const manifest = new URL("../tauri.conf.json", import.meta.url);
   const { build } = JSON.parse(await readFile(manifest, "utf8"));
   const root = new URL(build.frontendDist + "/", manifest);
   const visited = new Set();

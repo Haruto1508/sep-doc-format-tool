@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditDocument } from "../src/core/checker.js";
-import { computeIssueSummary, groupIssuesByLocation } from "../src/core/fixer.js";
-import { RULE_CATEGORIES } from "../src/core/rules.js";
+import { auditDocument } from "../frontend/core/checker.js";
+import { computeIssueSummary, groupIssuesByLocation } from "../frontend/core/fixer.js";
+import { RULE_CATEGORIES } from "../frontend/core/rules.js";
 
-test("Section scans keep chapter context while excluding other paragraphs", () => {
+test("Section scans keep chapter context while excluding other paragraphs", async () => {
   const docModel = {
     sourceType: "docx",
     title: "Section Test",
@@ -81,7 +81,7 @@ test("Section scans keep chapter context while excluding other paragraphs", () =
     settings: {}
   };
 
-  const result = auditDocument(docModel, {
+  const result = await auditDocument(docModel, {
     scope: "section", sectionStartIndex: 2, sectionEndIndex: 3,
     customRules: { general: { figureNumberMode: "by_chapter" } }
   });
@@ -95,7 +95,7 @@ test("Section scans keep chapter context while excluding other paragraphs", () =
   assert.equal(figErr.expectedValue, "Figure 2.1. Architecture inside Chapter 2");
 });
 
-test("Ignoring an issue updates the summary score", () => {
+test("Ignoring an issue updates the summary score", async () => {
   const issueA = {
     category: RULE_CATEGORIES.FONT_FAMILY,
     componentId: "body_text",
@@ -111,7 +111,7 @@ test("Ignoring an issue updates the summary score", () => {
   assert.equal(afterIgnore.score, 100);
 });
 
-test("groupIssuesByLocation merges multiple issues on the same paragraph into one card group", () => {
+test("groupIssuesByLocation merges multiple issues on the same paragraph into one card group", async () => {
   const issues = [
     { id: "1", paragraphIndex: 3, componentId: "body_text", severity: "warning", fixable: true, snippet: "Hello" },
     { id: "2", paragraphIndex: 3, componentId: "body_text", severity: "error", fixable: true, snippet: "Hello" },

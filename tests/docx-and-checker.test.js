@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { zip } from "../src/core/zip.js";
-import { parseDocx, applyFixesToDocx } from "../src/core/docx-adapter.js";
-import { auditDocument } from "../src/core/checker.js";
-import { collectFixActionsForIssues } from "../src/core/fixer.js";
-import { RULE_CATEGORIES } from "../src/core/rules.js";
+import { zip } from "../frontend/core/zip.js";
+import { openDocx } from "../frontend/core/docx-adapter.js";
+import { auditDocument } from "../frontend/core/checker.js";
+import { collectFixActionsForIssues } from "../frontend/core/fixer.js";
+import { RULE_CATEGORIES } from "../frontend/core/rules.js";
 
 async function buildBrokenReportDocx() {
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -76,8 +76,8 @@ async function buildBrokenReportDocx() {
 
 test("Detects all 7 priority bugs & page layout issues in DOCX and auto-fixes them", async () => {
   const docxBytes = await buildBrokenReportDocx();
-  const docModel = await parseDocx(docxBytes, { title: "BrokenReport.docx" });
-  const report = auditDocument(docModel, { scope: "full" });
+  const file = await openDocx(docxBytes, "BrokenReport.docx");
+  const report = await auditDocument(file.model, { scope: "full" });
 
   const categories = new Set(report.issues.map((i) => i.category));
   assert.ok(categories.has(RULE_CATEGORIES.STYLE_MISSING), "Should detect missing style");
@@ -90,12 +90,13 @@ test("Detects all 7 priority bugs & page layout issues in DOCX and auto-fixes th
   assert.ok(categories.has(RULE_CATEGORIES.PAGE_LAYOUT), "Should detect Letter paper & margins");
 
   // Apply Fix All to DOCX
-  const actions = collectFixActionsForIssues(report.issues);
+  const actions = await collectFixActionsForIssues(report.issues);
   assert.ok(actions.length >= 8);
-  const fixedBytes = await applyFixesToDocx(docModel, actions);
+  await file.apply(actions);
+  const fixedBytes = await file.exportBytes();
 
-  const reParsed = await parseDocx(fixedBytes, { title: "FixedReport.docx" });
-  const postReport = auditDocument(reParsed, { scope: "full" });
+  const { model: reParsed } = await openDocx(fixedBytes, "FixedReport.docx");
+  const postReport = await auditDocument(reParsed, { scope: "full" });
 
   assert.equal(postReport.summary.error, 0, `Expected 0 errors after fix, got: ${JSON.stringify(postReport.issues)}`);
   assert.ok(postReport.score > report.score, "Compliance score should improve significantly");
