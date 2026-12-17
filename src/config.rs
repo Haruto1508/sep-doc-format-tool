@@ -4,21 +4,18 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
 };
+use tauri::Manager;
 
 const ACTIVE: &str = "config.json";
 const DEFAULT: &str = "config.default.json";
-const RULES: &[u8] = docformat_engine::rules::DEFAULTS.as_bytes();
+const RULES: &[u8] = include_bytes!("../frontend/config.default.json");
 
-pub fn config_dir() -> Result<PathBuf, String> {
-    let base = env::var_os("APPDATA")
-        .or_else(|| env::var_os("XDG_CONFIG_HOME"))
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|v| PathBuf::from(v).join(".config")))
-        .ok_or("Không có thư mục cấu hình.")?;
-    let path = base.join("vn.docformat.desktop");
-    fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-    Ok(path)
+pub(crate) fn config_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
 }
+
 fn read_config(dir: &Path, name: &str) -> Result<String, String> {
     if !matches!(name, ACTIVE | DEFAULT) {
         return Err("Tên cấu hình không hợp lệ.".into());
@@ -39,15 +36,32 @@ fn read_config(dir: &Path, name: &str) -> Result<String, String> {
     fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
-pub fn load(dir: &Path, default: bool) -> Result<serde_json::Value, String> {
-    let data = read_config(dir, if default { DEFAULT } else { ACTIVE })?;
-    docformat_engine::rules::parse(&data)
+#[tauri::command]
+pub(crate) fn read_rules(app: tauri::AppHandle, name: String) -> Result<String, String> {
+    read_config(&config_dir(&app)?, &name)
 }
-pub fn save(dir: &Path, v: &serde_json::Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
-    docformat_engine::rules::parse(&text)?;
-    replace(&dir.join(ACTIVE), text.as_bytes()).map_err(|e| e.to_string())
+
+#[tauri::command]
+pub(crate) fn save_rules(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    let value: serde_json::Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    if data.len() > 1024 * 1024 || value["format"] != "DocFormat/1" || !value["general"].is_object()
+    {
+        return Err("Cấu hình không hợp lệ.".into());
+    }
+    replace(&config_dir(&app)?.join(ACTIVE), data.as_bytes()).map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub(crate) fn open_config_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    let windows = env::var_os("SystemRoot").ok_or("Không tìm thấy thư mục Windows.")?;
+    std::process::Command::new(PathBuf::from(windows).join("explorer.exe"))
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

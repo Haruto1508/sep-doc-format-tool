@@ -1,15 +1,16 @@
-use crate::files::replace;
+use crate::{config::config_dir, files::replace, Session};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
+use tauri::{AppHandle, Manager, State};
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Documents {
-    pub remember: bool,
-    pub recent: Vec<PathBuf>,
-    pub saved: Vec<PathBuf>,
+    remember: bool,
+    recent: Vec<PathBuf>,
+    saved: Vec<PathBuf>,
 }
 
 impl Default for Documents {
@@ -23,7 +24,7 @@ impl Default for Documents {
 }
 
 impl Documents {
-    pub fn load(dir: &Path) -> Result<Self, String> {
+    fn load(dir: &Path) -> Result<Self, String> {
         match fs::read(dir.join("documents.json")) {
             Ok(bytes) => {
                 serde_json::from_slice(&bytes).map_err(|_| "Lịch sử tệp không hợp lệ.".to_owned())
@@ -33,7 +34,7 @@ impl Documents {
         }
     }
 
-    pub fn record(&mut self, path: PathBuf, saved: bool) {
+    fn record(&mut self, path: PathBuf, saved: bool) {
         if !self.remember {
             return;
         }
@@ -47,7 +48,6 @@ impl Documents {
         list.truncate(20);
     }
 
-    #[cfg(test)]
     fn resolve(&self, requested: &Path) -> Result<PathBuf, String> {
         self.recent
             .iter()
@@ -57,7 +57,7 @@ impl Documents {
             .ok_or_else(|| "Tệp đã bị gỡ khỏi danh sách.".into())
     }
 
-    pub fn change(&mut self, action: &str, path: Option<&Path>) -> Result<(), String> {
+    fn change(&mut self, action: &str, path: Option<&Path>) -> Result<(), String> {
         match action {
             "forget" => {
                 self.recent.retain(|p| Some(p.as_path()) != path);
@@ -78,47 +78,97 @@ impl Documents {
     }
 }
 
-impl Documents {
-    pub fn save(&self, dir: &Path) -> Result<(), String> {
-        let data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        replace(&dir.join("documents.json"), &data).map_err(|e| e.to_string())
+fn update(
+    app: &AppHandle,
+    write: bool,
+    op: impl FnOnce(&mut Documents) -> Result<(), String>,
+) -> Result<Documents, String> {
+    let state = app.state::<Session>();
+    let _guard = state.library.lock().map_err(|_| "Lịch sử tệp đang bận.")?;
+    let dir = config_dir(app)?;
+    let mut docs = Documents::load(&dir)?;
+    op(&mut docs)?;
+    if write {
+        let bytes = serde_json::to_vec_pretty(&docs).map_err(|e| e.to_string())?;
+        replace(&dir.join("documents.json"), &bytes).map_err(|e| e.to_string())?;
     }
+    Ok(docs)
 }
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(default)]
-pub struct Preferences {
-    pub editing: bool,
-    pub panel: bool,
-    pub marks: bool,
-    pub zoom: f32,
-    pub fit: bool,
+
+#[tauri::command]
+pub(crate) fn documents(
+    app: AppHandle,
+    action: String,
+    path: Option<PathBuf>,
+) -> Result<Documents, String> {
+    update(&app, action != "list", |docs| {
+        docs.change(&action, path.as_deref())
+    })
 }
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            editing: true,
-            panel: true,
-            marks: true,
-            zoom: 1.0,
-            fit: true,
-        }
+
+pub(crate) fn save_path(app: &AppHandle, path: PathBuf) -> Result<(), String> {
+    update(app, true, |docs| {
+        docs.record(path, true);
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+#[tauri::command]
+pub(crate) fn remember_open(app: AppHandle, session: State<Session>) -> Result<(), String> {
+    if let Some(path) = session.opened.lock().unwrap().take() {
+        let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+        update(&app, true, |docs| {
+            docs.record(path, false);
+            Ok(())
+        })?;
     }
+    Ok(())
 }
-impl Preferences {
-    pub fn load(dir: &Path) -> Self {
-        fs::read(dir.join("preferences.json"))
-            .ok()
-            .and_then(|v| serde_json::from_slice(&v).ok())
-            .unwrap_or_default()
+
+#[tauri::command]
+pub(crate) async fn select_document(
+    window: tauri::WebviewWindow,
+    session: State<'_, Session>,
+    path: Option<PathBuf>,
+    dropped: bool,
+) -> Result<Option<String>, String> {
+    let selected = if dropped {
+        session
+            .dropped
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or("Hãy thả từng tệp DOCX một.")?
+    } else if let Some(requested) = path {
+        update(window.app_handle(), false, |_| Ok(()))?.resolve(&requested)?
+    } else {
+        let Some(file) = rfd::AsyncFileDialog::new()
+            .set_parent(&window)
+            .set_title("Mở tài liệu")
+            .add_filter("Tài liệu Word", &["docx"])
+            .pick_file()
+            .await
+        else {
+            return Ok(None);
+        };
+        file.path().to_owned()
+    };
+    let name = selected
+        .file_name()
+        .ok_or("Tên tệp không hợp lệ.")?
+        .to_string_lossy()
+        .into_owned();
+    if !name.to_ascii_lowercase().ends_with(".docx") {
+        return Err("Hãy chọn một tài liệu .docx.".into());
     }
-    pub fn save(&self, dir: &Path) -> Result<(), String> {
-        replace(
-            &dir.join("preferences.json"),
-            &serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())
+    if !selected.is_file() {
+        return Err("Không tìm thấy tệp. Có thể tệp đã được di chuyển hoặc đổi tên.".into());
     }
+    *session.launch.lock().unwrap() = Some(selected);
+    Ok(Some(name))
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
