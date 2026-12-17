@@ -1,9 +1,12 @@
 {
-  "name": "doc-format-tool",
-  "version": "1.0.0",
-  "description": "Cross-browser extension (Chrome, Edge, Brave, Opera) & Apps Script for auditing and auto-fixing Google Docs and DOCX academic/project report formatting.",
+  "name": "docformat-desktop",
+  "private": true,
+  "description": "DocFormat for viewing and checking local Word documents on Windows.",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "dev": "cargo run --locked --manifest-path src-tauri/Cargo.toml",
+    "build": "cargo build --release --locked --manifest-path src-tauri/Cargo.toml",
+    "test": "node --test tests/*.test.js",
+    "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml"
   }
 }

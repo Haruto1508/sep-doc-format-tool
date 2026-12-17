@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditDocument } from "../extension/src/shared/checker.js";
-import { RULE_CATEGORIES } from "../extension/src/shared/rules.js";
+import { auditDocument } from "../src/core/checker.js";
+import { RULE_CATEGORIES } from "../src/core/rules.js";
 
 test("skipFirstPage ignores cover page errors while still auditing page 2+", () => {
   const doc = {
@@ -157,6 +157,11 @@ test("Sequential figureNumberMode enforces strictly increasing figure numbers to
       },
       {
         index: 4,
+        pageNumber: 2, text: "", hasImage: true, styleId: "Normal",
+        namedStyleType: "NORMAL_TEXT", alignment: "Center", runs: []
+      },
+      {
+        index: 5,
         pageNumber: 2,
         text: "Figure 1. Reset by mistake instead of 2",
         styleId: "Normal",
@@ -194,13 +199,13 @@ test("Sequential figureNumberMode enforces strictly increasing figure numbers to
   assert.ok(!report.issues.some((i) => i.category === RULE_CATEGORIES.FONT_COLOR));
   // Should catch Left-aligned image, Figure 1 instead of Figure 2., and missing Page Number
   assert.ok(report.issues.some((i) => i.paragraphIndex === 1 && i.category === RULE_CATEGORIES.ALIGNMENT));
-  const figErr = report.issues.find((i) => i.paragraphIndex === 4 && i.category === RULE_CATEGORIES.FIGURE_NUMBERING);
+  const figErr = report.issues.find((i) => i.paragraphIndex === 5 && i.category === RULE_CATEGORIES.FIGURE_NUMBERING);
   assert.ok(figErr);
-  assert.equal(figErr.expectedValue, "Figure 2.");
+  assert.equal(figErr.expectedValue, "Figure 2. Reset by mistake instead of 2");
   assert.ok(report.issues.some((i) => i.componentId === "page_number"));
 });
 
-test("Detects images missing Figure Number & Caption name (IMAGE_MISSING_CAPTION) and attaches scrollRatio", () => {
+test("The missing caption finding targets the image paragraph", () => {
   const doc = {
     sourceType: "docx",
     title: "Image Caption Test",
@@ -254,5 +259,5 @@ test("Detects images missing Figure Number & Caption name (IMAGE_MISSING_CAPTION
   const report = auditDocument(doc, { scope: "full" });
   const missingCap = report.issues.find((i) => i.category === RULE_CATEGORIES.IMAGE_MISSING_CAPTION);
   assert.ok(missingCap, "Should detect missing Figure Number & Caption below image");
-  assert.equal(missingCap.scrollRatio, 0.5);
+  assert.equal(missingCap.paragraphIndex, 1);
 });

@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { zip } from "../extension/src/shared/zip.js";
-import { parseDocx, applyFixesToDocx } from "../extension/src/shared/docx-adapter.js";
-import { auditDocument } from "../extension/src/shared/checker.js";
-import { collectFixActionsForIssues } from "../extension/src/shared/fixer.js";
-import { RULE_CATEGORIES } from "../extension/src/shared/rules.js";
+import { zip } from "../src/core/zip.js";
+import { parseDocx, applyFixesToDocx } from "../src/core/docx-adapter.js";
+import { auditDocument } from "../src/core/checker.js";
+import { collectFixActionsForIssues } from "../src/core/fixer.js";
+import { RULE_CATEGORIES } from "../src/core/rules.js";
 
 async function buildBrokenReportDocx() {
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
